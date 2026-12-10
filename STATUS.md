@@ -45,7 +45,12 @@
 - **Decisions changed (flag for Tim):** Decision 4 (PvP in the addon) and default 8 (Gold screen) are reversed: both cut.
   Decisions 1, 2, 3 and defaults 3, 4, 6 stand.
 - **Fixed on the way:** Settings > General said "Enhancement on A, Restoration on B" (Shaman text). Gone.
-- **Website:** `docs/index.html` updated for v0.2.0 (feature list, switches, "New in v0.2.0"). Still not live: no Pages setting, no DNS.
+- **Website:** `docs/index.html` updated for v0.2.0 (feature list, switches, "New in v0.2.0"), PR #2.
+- **GitHub Pages on (2026-12-10, Tim's OK):** source `main` `/docs`, first build `80f54cf` built. Pages read `docs/CNAME`,
+  so the custom domain is `forever-rogue.myazerothlife.com`, and `ninepointlabs.github.io/forever-rogue/` redirects
+  there. **Not reachable yet:** the name has no DNS record. Tim: add `forever-rogue` CNAME `ninepointlabs.github.io` at
+  the myazerothlife.com DNS host (same as the sister sites), then turn on "Enforce HTTPS" in Settings > Pages once the
+  certificate is issued (off now).
 - **Released 2026-12-10** (operator said to merge and release): PR #1 https://github.com/ninepointlabs/forever-rogue/pull/1
   merged into `main` (`2f1ec34`), annotated tag `v0.2.0`. This time push events did start workflows: Test on the PR and on
   `main`, and Release on the tag (run 48636479259, success): `ForeverRogue-v0.2.0.zip` (`## Version: v0.2.0`) and
