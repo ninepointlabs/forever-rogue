@@ -46,6 +46,12 @@
   Decisions 1, 2, 3 and defaults 3, 4, 6 stand.
 - **Fixed on the way:** Settings > General said "Enhancement on A, Restoration on B" (Shaman text). Gone.
 - **Website not updated:** `docs/index.html` still describes v0.1 screens. Recommended next step.
+- **Released 2026-12-10** (operator said to merge and release): PR #1 https://github.com/ninepointlabs/forever-rogue/pull/1
+  merged into `main` (`2f1ec34`), annotated tag `v0.2.0`. This time push events did start workflows: Test on the PR and on
+  `main`, and Release on the tag (run 48636479259, success): `ForeverRogue-v0.2.0.zip` (`## Version: v0.2.0`) and
+  `release.json` (forever, 16001). Notes replaced with a short summary; no autonomix-cli line (no Linux executables).
+  `omaforge clients`: Forever 1.60.1.71346, Interface 16001 (matches the TOCs). `omaforge search` resolves v0.2.0,
+  compatible. Nothing was installed into the live AddOns folder.
 
 ### Check in game (v0.2.0)
 
