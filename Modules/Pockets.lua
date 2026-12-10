@@ -298,10 +298,9 @@ function Pockets.InWindow()
     return pending ~= nil and pending.opened == true
 end
 
+-- Session start (login). Loot events are registered by Core/Boot.lua while the
+-- Pick Pocket log is on.
 function Pockets.Register()
-    pcall(ns.EventFrame.RegisterEvent, ns.EventFrame, "LOOT_READY") -- before auto loot empties the slots
-    pcall(ns.EventFrame.RegisterEvent, ns.EventFrame, "LOOT_OPENED")
-    pcall(ns.EventFrame.RegisterEvent, ns.EventFrame, "LOOT_CLOSED")
     Pockets.StartSession()
     rollDay()
 end

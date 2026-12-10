@@ -48,15 +48,9 @@ local function renderAll(label)
 end
 
 local SUBS = {
-    leveling = { "Path", "Zones & dungeons", "Trainer", "Class quests", "Weapon skills", "Riding & gold" },
-    gear = { "For my level", "Best overall", "By bracket", "Bags", "Consumables", "Weights" },
-    settings = { "General", "Rogue bar", "Tooltips & bags", "Reminders", "About the data", "About" },
-    learn = { "Lessons", "Spells", "Talents", "How the class works", "Poisons & pockets", "In a group", "Leveling", "Common mistakes" },
-    rotation = { "Solo", "Dungeon", "Raid", "Cooldowns", "Energy" },
-    pockets = { "Log", "Best targets", "Boxes", "Lockpicking", "Doors" },
+    settings = { "Features", "Specs", "Reminders", "About the data", "About" },
+    pockets = { "Log", "Best targets", "Boxes", "Lockpicking" },
     poisons = { "On your weapons", "Poisons", "Reagents & tools" },
-    gold = { "Session", "History", "Farms", "Tips" },
-    pvp = { "Honor & Rank", "Battlegrounds", "Rogue PvP", "Gear" },
 }
 local function renderSubs(label)
     for key, list in pairs(SUBS) do
@@ -68,7 +62,7 @@ local function renderSubs(label)
             end
         end
     end
-    ns.UI.Open("rotation", "Solo")
+    ns.UI.Open("home")
 end
 
 -- Item fixtures (bags/boxes/poisons)
@@ -115,7 +109,7 @@ end)
 test("generated data present", function()
     truthy(#ns.Data.Spells >= 30, "spells")
     for _, spec in ipairs(ns.SPEC_ORDER) do
-        truthy(ns.Data.Learn and ns.Data.Learn.rotation and ns.Data.Learn.rotation[spec] and ns.Data.Learn.rotation[spec].solo, "learn rotation " .. spec)
+        truthy(ns.Data.Play and ns.Data.Play.rotation and ns.Data.Play.rotation[spec] and ns.Data.Play.rotation[spec].solo, "rotation " .. spec)
         truthy(ns.Data.StatPriority[spec], "stat priority " .. spec)
     end
     eq(ns.Data.Meta.toc_interface, 16001)
@@ -126,14 +120,16 @@ test("generated data present", function()
     eq(#ns.Data.Junkboxes, 4, "four junkboxes")
     truthy(#ns.Data.PickpocketTargets >= 20, "pickpocket targets")
     truthy(#ns.Data.Poisons >= 10, "poisons")
-    truthy(#ns.Data.Bags >= 20, "bags")
     truthy(#ns.Data.LockpickRoute >= 5, "lockpick route")
-    truthy(ns.Data.PvP and #ns.Data.PvP.battlegrounds >= 1, "PvP data")
+    -- Reference data moved to the website (v0.2.0): it no longer ships.
+    for _, gone in ipairs({ "Bags", "PvP", "GearBrackets", "Learn", "TalentTrees", "Zones", "Dungeons", "GoldFarms", "LockDoors", "ItemSources", "Changes" }) do
+        eq(ns.Data[gone], nil, "no " .. gone .. " data")
+    end
     truthy(#ns.Data.Conflicts >= 10 and #ns.Data.Gaps >= 10, "conflicts and gaps")
     for _, g in ipairs(ns.Data.Gaps) do truthy(g.gap and g.gap ~= "", "every gap has text") end
     for _, c in ipairs(ns.Data.Conflicts) do truthy(c.topic and c.detail, "every conflict has topic and detail") end
     -- every research record cites a source
-    for _, list in ipairs({ ns.Data.PickpocketTargets, ns.Data.Junkboxes, ns.Data.Poisons, ns.Data.Bags, ns.Data.LockpickRoute, ns.Data.Quests }) do
+    for _, list in ipairs({ ns.Data.PickpocketTargets, ns.Data.Junkboxes, ns.Data.Poisons, ns.Data.LockpickRoute, ns.Data.Quests }) do
         for _, r in ipairs(list) do truthy(r.source_url and r.checked, "source on " .. tostring(r.name or r.mob)) end
     end
 end)
@@ -179,10 +175,7 @@ test("level 1, no talents, no spec: every screen renders and the picker recommen
     truthy(textHas("Combat (A) + Subtlety (B)"), "dual spec plan")
     M.texts = {}
     ns.UI.Open("home")
-    truthy(textHas("No talents yet"), "home nudge")
-    M.texts = {}
-    ns.UI.Open("talents")
-    truthy(textHas("Pick a spec first"))
+    truthy(textHas("no spec picked"), "home says no spec")
 end)
 
 test("DB.Init keeps saved values and fills defaults (no keys bound, 2,000-entry log)", function()
@@ -207,8 +200,7 @@ test("level 4 Human in Northshire (Rip): Home shows the Book Bag and Seek out SI
     renderSubs("rip4")
     M.texts = {}
     ns.UI.Open("home")
-    truthy(textHas("Seek out SI:7"), "Home: next class quest is Seek out SI:7")
-    truthy(textHas("Book Bag"), "Home: Book Bag from Book Return")
+    truthy(not textHas("Seek out SI:7"), "Home: class quest not reminded before level 10")
     truthy(textHas("No pickpockets yet"), "Home: empty log state")
     local q = ns.Progress.NextClassQuest("Human", "Alliance", 4)
     eq(q and q.name, "Seek out SI:7")
@@ -236,7 +228,7 @@ test("faction filtering: Rip (Human, Alliance) sees no Horde or other-race class
     truthy(not byName["The Shattered Salute"], "no Horde poison quest")
     truthy(byName["Mathias and the Defias"], "Alliance poison quest")
     M.texts = {}
-    ns.UI.Open("leveling", "Class quests")
+    ns.UI.Open("settings", "Reminders")
     -- Horde quests never get a row (an Alliance quest's own notes may mention its Horde twin).
     local shown = {}
     for _, q in ipairs(list) do shown[#shown + 1] = q.name .. " " .. (q.notes or "") .. " " .. table.concat(q.steps or {}, " ") .. " " .. (q.reward or "") end
@@ -250,8 +242,6 @@ test("faction filtering: Rip (Human, Alliance) sees no Horde or other-race class
     local h = {}
     for _, q in ipairs(ns.Progress.ClassQuests("Undead", "Horde")) do h[q.name] = true end
     truthy(h["The Shattered Salute"] and not h["Seek out SI:7"], "Horde Undead sees Horde quests only")
-    eq(ns.GearOtherFaction({ faction = "Horde" }), true)
-    eq(ns.GearOtherFaction({ faction = "Alliance" }), false)
 end)
 
 test("level 20, before the poison quest: Poisons screen shows the quest, no poison buttons", function()
@@ -272,7 +262,7 @@ end)
 test("rotation: every step uses a supported condition and a researched spell", function()
     local okCond = {}
     for _, c in ipairs(ns.Rotation.CONDITIONS) do okCond[c] = true end
-    for spec, ctxs in pairs(ns.Data.Learn.rotation) do
+    for spec, ctxs in pairs(ns.Data.Play.rotation) do
         for ctxName, ctx in pairs(ctxs) do
             truthy(#ctx.priority > 0, spec .. "/" .. ctxName .. " empty")
             for _, step in ipairs(ctx.priority) do
@@ -344,9 +334,7 @@ test("level 24 with Shank: rotation shows Shank, hides talents not taken", funct
     M.texts = {}
     ns.UI.Open("rotation", "Solo")
     truthy(textHas("Shank"), "Shank in the list")
-    M.texts = {}
-    ns.UI.Open("rotation", "Cooldowns")
-    truthy(textHas("Shank"), "Shank cooldown cell")
+    truthy(ns.Cooldowns.SPELLS[1] == "Shank", "Shank first in the HUD cooldown list")
     forget()
 end)
 
@@ -355,9 +343,6 @@ test("level 40 Combat/Subtlety dual spec: profiles switch with the talent group"
     ns.DB.SwitchProfile("A")
     ns.DB.SetSpec("Combat")
     ns.DB.SetSpec("Subtlety", "B")
-    M.texts = {}
-    ns.UI.Open("home")
-    truthy(textHas("Dual spec is available"), "dual spec nudge at 40")
     S.numSpecGroups, S.specGroup = 2, 2
     M.Fire("ACTIVE_TALENT_GROUP_CHANGED", 2, 1)
     eq(ns.DB.ActiveId(), "B")
@@ -482,33 +467,6 @@ test("Pick Pocket log trims at 2,000 while totals keep counting", function()
     eq(P.Log(2000)[2000].t, 1000 + 106, "oldest kept entry")
     local best = P.BestMobs(3)
     truthy(best[1] and best[1].mob == "Defias Thug", "best mobs from own log")
-end)
-
-test("money attribution: pickpocket, loot, merchant, mail, quest, other", function()
-    local G = ns.Gold
-    S.money = 50000
-    G.NewSession(S.wallTime)
-    eq(G.OnMoney(50100, "pickpocket"), "pickpocket")
-    G.SetOpen("loot", true)
-    eq(select(1, G.OnMoney(50300)), "loot")
-    G.SetOpen("loot", false)
-    G.SetOpen("merchant", true)
-    local src, delta = G.OnMoney(50000)
-    eq(src, "merchant"); eq(delta, -300)
-    G.SetOpen("merchant", false)
-    G.SetOpen("mail", true)
-    eq(select(1, G.OnMoney(60000)), "mail")
-    G.SetOpen("mail", false)
-    G.QuestTurnedIn()
-    eq(select(1, G.OnMoney(61000)), "quest")
-    S.time = 2000
-    eq(select(1, G.OnMoney(61500)), "other")
-    S.time = nil
-    local s = G.Session()
-    eq(s.by.pickpocket, 100); eq(s.by.loot, 200); eq(s.by.merchant, -300); eq(s.by.mail, 10000); eq(s.by.quest, 1000); eq(s.by.other, 500)
-    eq(s.gained, 11800); eq(s.spent, 300)
-    eq(G.Format(12345), "1g 23s 45c")
-    eq(G.Format(45), "45c")
 end)
 
 test("junkbox value: Auctionator price when loaded, vendor price otherwise", function()
@@ -656,20 +614,6 @@ test("reagent cells and reminders: Flash Powder for Vanish, Thieves' Tools for P
     forget()
 end)
 
-test("bag math: free slots and the next bag upgrade", function()
-    S.bagSlots = { [0] = { "item:1", "item:2" }, [1] = { "item:3" } }
-    S.bagSizes = { [0] = 16, [1] = 6, [2] = 0, [3] = 0, [4] = 0, [5] = 0 }
-    local sum = ns.BagSpace.Summary()
-    eq(sum.total, 22); eq(sum.free, 19); eq(sum.smallest, 0, "empty bag slot")
-    local nb = ns.BagSpace.Next(4, "Alliance", "Human", 0)
-    eq(nb and nb.name, "Book Bag", "Human starter quest bag")
-    for _, b in ipairs(ns.BagSpace.Upgrades(10, "Alliance", "Human", 0)) do
-        truthy(not b.races or b.races == "All" or ns.Progress.RaceMatches(b.races, "Human"), "race filter: " .. b.name)
-        truthy(b.faction ~= "Horde", "faction filter: " .. b.name)
-    end
-    S.bagSlots, S.bagSizes = {}, nil
-end)
-
 test("GoldScout rows show the 'Community data' label, sample size and unconfirmed badge", function()
     S.level = 30
     M.texts = {}
@@ -685,23 +629,6 @@ test("GoldScout rows show the 'Community data' label, sample size and unconfirme
     truthy(textHas("GoldScout"), "credited in About")
 end)
 
-test("PvP screen renders at 10, 30 and 60", function()
-    for _, lvl in ipairs({ 10, 30, 60 }) do
-        S.level = lvl
-        for _, sub in ipairs(SUBS.pvp) do
-            M.texts = {}
-            ns.UI.Open("pvp", sub)
-            for _, t in ipairs(M.texts) do truthy(not t:find("This panel hit an error", 1, true), lvl .. "/" .. sub .. ": " .. t) end
-        end
-    end
-    M.texts = {}
-    ns.UI.Open("pvp", "Rogue PvP")
-    truthy(textHas("Sap") or textHas("Distract"), "rogue PvP notes")
-    M.texts = {}
-    ns.UI.Open("pvp", "Honor & Rank")
-    truthy(textHas("hidden") or textHas("missing"), "unreadable PvP values shown as hidden/missing")
-end)
-
 test("every panel and sub-tab renders for every spec (levels 1, 24, 40, 60)", function()
     for _, lvl in ipairs({ 1, 24, 40, 60 }) do
         S.level = lvl
@@ -712,28 +639,34 @@ test("every panel and sub-tab renders for every spec (levels 1, 24, 40, 60)", fu
         end
     end
     S.level = 24
-    eq(#ns.PanelOrder, 12, "12 screens")
+    eq(#ns.PanelOrder, 4, "4 screens")
+    -- Old screen names (bookmarks, muscle memory) land somewhere sensible, never on an error.
     for _, old in ipairs({ "overview", "training", "quests", "mounts", "reminders", "sources", "options", "changes", "energy", "cooldowns",
-        "bar", "log", "targets", "boxes", "locks", "doors", "reagents", "bags", "weapons", "farms", "battle" }) do
+        "bar", "log", "targets", "boxes", "locks", "doors", "reagents", "bags", "weapons", "farms", "battle", "rotation", "gear", "pvp",
+        "leveling", "talents", "gold", "learn", "news", "features" }) do
+        M.texts = {}
         ns.UI.Open(old)
+        truthy(not textHas("This panel hit an error"), "open " .. old)
     end
-    truthy(#ns.UI.Search("sinister") > 0, "search finds spells")
     truthy(#ns.UI.Search("junkbox") > 0, "search finds junkboxes")
+    truthy(#ns.UI.Search("supplies bar") > 0, "search finds settings")
     truthy(#ns.UI.Search("instant poison") > 0, "search finds poisons")
     truthy(#ns.UI.Search("dragonmaw") > 0, "search finds pickpocket mobs")
     eq(#ns.UI.Search("s"), 0, "search needs 2+ characters")
 end)
 
-test("window groups: Home · Play · Rogue · Progress · Learn · More", function()
+test("window groups: Home · Rogue (Poisons, Pockets & Locks) · More (Settings)", function()
     local titles, keys = {}, {}
     for _, g in ipairs(ns.UI.NAV) do
         if g.title then table.insert(titles, g.title) end
         for _, k in ipairs(g.keys) do keys[#keys + 1] = k end
     end
-    eq(table.concat(titles, ","), "Play,Rogue,Progress,Learn,More")
-    eq(table.concat(keys, ","), "home,rotation,gear,pvp,pockets,poisons,leveling,talents,gold,learn,news,settings")
+    eq(table.concat(titles, ","), "Rogue,More")
+    eq(table.concat(keys, ","), "home,poisons,pockets,settings")
     eq(ns.Panels.pockets.label, "Pockets & Locks")
-    eq(ns.Panels.learn.label, "Learn the Rogue")
+    for _, gone in ipairs({ "rotation", "gear", "pvp", "leveling", "talents", "gold", "learn", "news" }) do
+        eq(ns.Panels[gone], nil, "no " .. gone .. " screen")
+    end
 end)
 
 test("no leftover Shaman/Paladin/Mage/Priest text in the window (About links excepted)", function()
@@ -853,44 +786,6 @@ test("stat parsing: Agility, hit, crit, AP, weapon DPS and speed", function()
     eq(raw.AGI, 12); eq(raw.STR, 5); eq(raw.HIT, 1); eq(raw.CRIT, 2); eq(raw.AP, 28); eq(raw.WEAPON_DPS, 42.5); eq(raw.SPEED, 2.7)
 end)
 
-test("talent builds decode onto Forever's trees (all 51 points)", function()
-    eq(#ns.Data.TalentTrees, 3, "three trees")
-    local valid60 = 0
-    for _, b in ipairs(ns.Data.DecodedBuilds) do
-        truthy(b.valid, "build decodes: " .. tostring(b.reason))
-        eq(b.total, 51)
-        valid60 = valid60 + 1
-    end
-    eq(valid60, 7, "seven Icy Veins builds")
-    for _, spec in ipairs(ns.SPEC_ORDER) do
-        ns.DB.SetSpec(spec)
-        M.texts = {}
-        ns.UI.Open("talents")
-        truthy(textHas("points (level"), spec .. " build summary line")
-    end
-end)
-
-test("learn: lessons unlock by level, Pick Pocket lesson at 4, faction lessons filtered", function()
-    local unlocked, upcoming = ns.Learn.Lessons(24, "Combat")
-    truthy(#unlocked > 0 and #upcoming > 0)
-    local four = false
-    for _, l in ipairs(ns.Data.Learn.lessons) do
-        if l.level == 4 and ((l.title or "") .. (l.body or "")):find("Pick Pocket", 1, true) then four = true end
-    end
-    truthy(four, "a level-4 Pick Pocket lesson")
-    for _, l in ipairs(unlocked) do truthy(l.faction ~= "Horde", "no Horde lesson for Rip: " .. l.title) end
-    truthy(#(ns.Data.Learn.rogue or {}) >= 6, "rogue articles")
-end)
-
-test("changes: research baseline + poller items, mark read", function()
-    local n = ns.Changes.UnreadCount()
-    truthy(n >= 3, "changes")
-    ns.Changes.MarkRead(ns.Changes.All()[1])
-    eq(ns.Changes.UnreadCount(), n - 1)
-    ns.Changes.MarkAllRead()
-    eq(ns.Changes.UnreadCount(), 0)
-end)
-
 test("map: Mark on map pins coordinates, never guesses without them", function()
     M.waypoints = {}
     truthy(ns.Map.Mark("Riverglades", { 40, 50 }, "Twilight Shadowmancer"))
@@ -925,7 +820,7 @@ test("minimap pins: researched spots near your level plus your own spots; hidden
     table.insert(ns.Data.PickpocketTargets, { mob = "Fixture Elder", zone = "Riverglades", coords = { 60, 50 }, level_min = 58, level_max = 60, source_url = "x", checked = "x" })
     S.playerPos = { 2200, 0.45, 0.5 }
     local cfg = ns.db.char.pocketPins
-    eq(cfg.enabled, true, "on by default")
+    eq(ns.Features.On("pocketPins"), true, "on by default")
     local list = P.SpotsFor(2200, 39, 0.45, 0.5)
     local names = {}
     for _, sp in ipairs(list) do names[sp.title] = sp end
@@ -969,16 +864,16 @@ test("minimap pins: researched spots near your level plus your own spots; hidden
     eq(ns.MinimapPins.Update(), #all - 1, "own spots off")
     cfg.mine = true
     SlashCmdList.FOREVERROGUE("pins")
-    eq(cfg.enabled, false, "/frogue pins toggles off")
+    eq(ns.Features.On("pocketPins"), false, "/frogue pins toggles off")
     eq(ns.MinimapPins.Update(), 0, "off -> no pins")
     SlashCmdList.FOREVERROGUE("pins on")
-    eq(cfg.enabled, true)
+    eq(ns.Features.On("pocketPins"), true)
     M.texts = {}
     ns.UI.Open("pockets", "Best targets")
     truthy(textHas("Show pickpocket spots on the minimap"), "toggle on the Best targets tab")
     M.texts = {}
-    ns.UI.Open("settings", "Rogue bar")
-    truthy(textHas("Show pickpocket spots on the minimap"), "toggle in Settings")
+    ns.UI.Open("settings", "Features")
+    truthy(textHas("Pickpocket pins on the minimap"), "switch in Settings > Features")
     table.remove(ns.Data.PickpocketTargets)
     table.remove(ns.Data.PickpocketTargets)
     S.playerPos, S.loot, S.targetName, S.targetGUID, S.units.target = nil, nil, nil, nil, nil
@@ -1011,20 +906,412 @@ test("class quest without a researched ID: done on turn-in, from completed quest
     eq(ns.Progress.ScanCompleted(), 1)
     eq(ns.Progress.IsClassQuestDone({ name = "Seek out SI:7" }), true)
     S.questsDone[90002], S.questTitles = nil, nil
-    -- by hand from Leveling > Class quests
+    -- by hand from Settings > Reminders (class quests)
     log.done, log.ids = {}, {}
     S.level = 11
     M.texts = {}
-    ns.UI.Open("leveling", "Class quests")
+    ns.UI.Open("settings", "Reminders")
     truthy(textHas("Mark done"), "Mark done button for an ID-less quest")
     ns.Progress.SetClassQuestDone("Seek out SI:7", true)
     local open = R.ClassQuest(11, "Human", "Alliance")
     truthy(not open or open.name ~= "Seek out SI:7", "no reminder after Mark done")
     M.texts = {}
-    ns.UI.Open("leveling", "Class quests")
+    ns.UI.Open("settings", "Reminders")
     truthy(textHas("Not done"), "undo offered")
     log.done, log.ids = {}, {}
     S.questFrameTitle = nil
+end)
+
+----------------------------------------------------------------------------
+-- v0.2.0: every feature has a switch; off means off.
+----------------------------------------------------------------------------
+local F = ns.Features
+local function capturePrints(fn)
+    local out, orig = {}, print
+    _G.print = function(...) local t = {} for i = 1, select("#", ...) do t[#t + 1] = tostring((select(i, ...))) end out[#out + 1] = table.concat(t, " ") end
+    local ok, err = pcall(fn)
+    _G.print = orig
+    if not ok then error(err, 2) end
+    return table.concat(out, "\n")
+end
+local function registered(ev) return ns.EventFrame:IsEventRegistered(ev) end
+
+-- Rogue at 30 with poisons, Pick Lock, Vanish, a box, a supply or two: everything has something to show.
+local function richSetup()
+    forget()
+    S.level = 30
+    ns.DB.SetSpec("Combat")
+    know("Pick Lock"); know("Pick Pocket"); know("Vanish"); know("Sinister Strike"); know("Eviscerate")
+    S.skills = { { name = "Poisons", rank = 100, max = 300 }, { name = "Lockpicking", rank = 150, max = 150 } }
+    S.bagSlots = { [0] = { link(90001, "Instant Poison II"), link(90002, "Deadly Poison"), JUNK_B and link(16882, "Battered Junkbox"),
+        link(118, "Minor Healing Potion"), link(7676, "Thistle Tea") } }
+    S.equipped[16], S.equipped[17] = "item:5001", "item:5002"
+end
+local function richTeardown()
+    S.bagSlots, S.skills = {}, {}
+    S.equipped[16], S.equipped[17] = nil, nil
+    forget()
+end
+
+test("Settings > Features: every feature has a switch, all on by default", function()
+    eq(#F.LIST, 14, "14 features")
+    local _, fresh = ns.DB.Init({}, {})
+    ns.DB.Init(ForeverRogueDB, ForeverRogueCharDB)
+    M.texts = {}
+    ns.UI.Open("settings", "Features")
+    for _, d in ipairs(F.LIST) do
+        eq(fresh.features ~= nil, true)
+        truthy(textHas(d.label), "switch for " .. d.key)
+        eq(F.On(d.key), true, d.key .. " on by default")
+        truthy(d.desc and #d.desc > 20, "description for " .. d.key)
+    end
+    local ok = pcall(F.On, "nope")
+    eq(ok, false, "unknown feature keys are errors")
+end)
+
+-- Per feature: what "off" must mean, checked off and back on.
+local CHECKS = {
+    hud = function(on)
+        ns.Hud.Refresh()
+        eq(_G.ForeverRogueHud:IsShown(), on, "HUD shown")
+        eq(registered("UNIT_POWER_UPDATE"), on, "UNIT_POWER_UPDATE")
+        eq(registered("PLAYER_TARGET_CHANGED"), on, "PLAYER_TARGET_CHANGED")
+    end,
+    poisons = function(on)
+        eq(ns.UI.PanelEnabled("poisons"), on, "Poisons screen")
+        ns.UI.Open("poisons")
+        eq(ns.db.char.window.tab, on and "poisons" or "home")
+    end,
+    poisonButtons = function(on)
+        ns.RefreshBars()
+        eq(ns.RogueBar.Shown().poisonmh == true, on, "MH poison button")
+        eq(ns.RogueBar.Shown().poisonoh == true, on, "OH poison button")
+    end,
+    pickLock = function(on)
+        ns.RefreshBars()
+        eq(ns.RogueBar.Shown().picklock == true, on, "Pick Lock button")
+    end,
+    reagentCells = function(on)
+        ns.RefreshBars()
+        eq(ns.RogueBar.Shown().reagents == true, on, "reagent cell")
+    end,
+    supplies = function(on)
+        ns.RefreshBars()
+        eq(ns.SuppliesBar.Shown().health == true, on, "supplies bar")
+        eq(ns.SuppliesBar.bar.holder == nil and false or ns.SuppliesBar.bar.holder:IsShown(), on, "supplies holder")
+    end,
+    reminders = function(on)
+        eq(#ns.Reminders.Evaluate() > 0, on, "reminders evaluated")
+        eq(registered("QUEST_TURNED_IN"), on, "QUEST_TURNED_IN")
+        eq(registered("QUEST_COMPLETE"), on, "QUEST_COMPLETE")
+    end,
+    pockets = function(on)
+        eq(registered("LOOT_CLOSED"), on, "LOOT_CLOSED")
+        eq(registered("LOOT_OPENED"), on, "LOOT_OPENED")
+        ns.RefreshBars()
+        eq(ns.RogueBar.Shown().pockets == true, on, "pocket counter")
+        M.texts = {}
+        ns.UI.Open("pockets")
+        eq(textHas("Best targets"), on, "Log/Best targets tabs")
+    end,
+    pocketPins = function(on)
+        local h = ns.MinimapPins.Holder()
+        if h then
+            eq(h:IsShown(), on, "pins shown")
+            eq(h:GetScript("OnUpdate") ~= nil, on, "pins OnUpdate")
+        else
+            eq(on, false, "holder exists when on")
+        end
+    end,
+    locks = function(on)
+        eq(registered("BANKFRAME_OPENED"), on, "BANKFRAME_OPENED")
+        eq(registered("SKILL_LINES_CHANGED"), true, "still needed by Pick Lock / poisons")
+        M.texts = {}
+        ns.UI.Open("pockets")
+        eq(textHas("Lockpicking"), on, "Boxes/Lockpicking tabs")
+    end,
+    trainer = function(on)
+        local out = capturePrints(function() M.Fire("PLAYER_LEVEL_UP", 30) end)
+        eq(out:find("trainer", 1, true) ~= nil, on, "trainer note")
+    end,
+    tooltips = function(on)
+        local n = 0
+        local tt = _G.GameTooltip
+        rawset(tt, "AddLine", function() n = n + 1 end)
+        rawset(tt, "GetItem", function() return "Leather Vest", "item:4242" end)
+        S.itemInfo[4242] = S.itemInfo[4242] or { name = "Leather Vest", equipLoc = "INVTYPE_CHEST", classID = 4, subclassID = 2 }
+        S.itemLines["item:4242"] = S.itemLines["item:4242"] or { "Leather Vest", "Chest", "Leather", "+5 Agility" }
+        if M.tooltipHook then M.tooltipHook(tt) end
+        rawset(tt, "AddLine", nil)
+        rawset(tt, "GetItem", nil)
+        eq(n > 0, on, "tooltip lines added")
+    end,
+    bagHighlight = function(on)
+        eq(registered("GET_ITEM_INFO_RECEIVED"), on or F.On("tooltips") or F.On("supplies"), "GET_ITEM_INFO_RECEIVED")
+        if not on then eq(#ns.Bags.Scan(true), 0, "no bag scan while off") end
+    end,
+    minimap = function(on)
+        local b = _G.ForeverRogueMinimapButton
+        if b then eq(b:IsShown(), on, "minimap button") else eq(on, false, "button exists when on") end
+    end,
+}
+
+test("every feature: off really off, on again works (no /reload)", function()
+    richSetup()
+    S.itemInfo[5001] = { classID = 2, subclassID = 15 }
+    S.itemInfo[5002] = { classID = 2, subclassID = 15 }
+    F.SetAll(true)
+    for _, d in ipairs(F.LIST) do
+        truthy(CHECKS[d.key], "a check for " .. d.key)
+        CHECKS[d.key](true)
+        F.Set(d.key, false)
+        eq(F.On(d.key), false)
+        CHECKS[d.key](false)
+        F.Set(d.key, true)
+        CHECKS[d.key](true)
+    end
+    richTeardown()
+    ns.RefreshBars()
+end)
+
+test("everything off: no feature events, no frames, no tickers, no reminders; every screen still renders", function()
+    richSetup()
+    F.SetAll(false)
+    for event, owners in pairs(ns.Boot.EVENTS) do
+        local core = false
+        for _, o in ipairs(owners) do if o == "core" then core = true end end
+        eq(registered(event), core, event .. " registered only if core")
+    end
+    ns.RefreshBars()
+    ns.Hud.Refresh()
+    eq(next(ns.RogueBar.Shown()), nil, "Rogue bar empty")
+    eq(next(ns.SuppliesBar.Shown()), nil, "supplies bar empty")
+    eq(_G.ForeverRogueHud:IsShown(), false, "HUD hidden")
+    local h = ns.MinimapPins.Holder()
+    if h then eq(h:GetScript("OnUpdate"), nil, "pins OnUpdate removed") end
+    -- tickers that are still running belong to nothing
+    local before = M.ActiveTickers()
+    ns.RefreshBars() ns.Hud.Refresh()
+    eq(M.ActiveTickers(), before, "no new tickers while off")
+    for _, t in ipairs(M.tickers) do t.fn() end -- a stray ticker must not error either
+    eq(#ns.Reminders.Missing(), 0, "no reminders")
+    eq(#ns.Reminders.Evaluate(), 0)
+    local out = capturePrints(function() M.Fire("PLAYER_LEVEL_UP", 31) ns.CheckReminders(true) end)
+    eq(out, "", "nothing printed")
+    eq(ns.UI.PanelEnabled("poisons"), false)
+    eq(ns.UI.PanelEnabled("pockets"), false)
+    renderAll("all off")
+    renderSubs("all off")
+    M.texts = {}
+    ns.UI.Open("home")
+    truthy(textHas("all switched off"), "Home explains")
+    F.SetAll(true)
+    richTeardown()
+    ns.RefreshBars()
+end)
+
+test("login with every feature off: loads, registers only core events", function()
+    for _, d in ipairs(F.LIST) do ForeverRogueCharDB.features[d.key] = false end
+    M.Fire("PLAYER_LOGIN")
+    M.RunTimers()
+    for _, d in ipairs(F.LIST) do eq(F.On(d.key), false, d.key) end
+    eq(registered("LOOT_CLOSED"), false)
+    eq(registered("UNIT_POWER_UPDATE"), false)
+    eq(registered("PLAYER_REGEN_ENABLED"), true, "core: apply switches after combat")
+    renderAll("login all off")
+    F.SetAll(true)
+    eq(registered("LOOT_CLOSED"), true, "back on without /reload")
+end)
+
+test("secure features flipped in combat apply after combat", function()
+    richSetup()
+    ns.RefreshBars()
+    truthy(ns.RogueBar.Shown().picklock, "Pick Lock shown")
+    S.combat = true
+    local out = capturePrints(function() eq(F.Set("pickLock", false), "after combat") end)
+    truthy(out:find("after combat", 1, true), "says so")
+    eq(F.On("pickLock"), true, "not yet")
+    eq(F.Shown("pickLock"), false, "Settings shows the pending value")
+    M.texts = {}
+    ns.UI.Open("settings", "Features")
+    truthy(textHas("after combat"), "marked in Settings")
+    eq(F.Set("hud", false), "applied", "non-secure features switch in combat")
+    S.combat = false
+    M.Fire("PLAYER_REGEN_ENABLED")
+    eq(F.On("pickLock"), false, "applied after combat")
+    eq(ns.RogueBar.Shown().picklock, nil, "button gone")
+    F.SetAll(true)
+    richTeardown()
+    ns.RefreshBars()
+end)
+
+test("saved variables v0.1 -> v0.2: switches carried over, Pick Pocket log and lifetime totals kept", function()
+    local log = {}
+    for i = 1, 3 do log[i] = { mob = "Defias Thug", copper = 10 * i, t = i } end
+    local acc = { minimap = { angle = 100, hide = true }, tooltip = { enabled = false, showStats = true }, bags = { highlight = true, toast = false }, percentScale = 12 }
+    local ch = {
+        schema = 1, active = "A", profiles = { A = { spec = "Combat" } },
+        rotation = { enabled = false, showInCombatOnly = true },
+        pickLock = { enabled = true, key = "F" }, poisonMH = { enabled = false, key = nil }, poisonOH = { enabled = false },
+        reagentCells = { enabled = false }, pocketCounter = { enabled = false },
+        pocketPins = { enabled = false, research = true, mine = false },
+        reminders = { enabled = true, poisons = false, reagents = true, snd = true, classQuests = true, thievesTools = true },
+        pockets = { log = log, head = 3, count = 3, cap = 2000, totals = { life = { n = 1234, copper = 98765, items = 7, boxes = 3 } },
+            byMob = { ["Defias Thug"] = { n = 3 } }, byZone = {} },
+        gold = { sessions = { { start = 1 } } }, learn = { readLessons = { x = true } },
+        window = { tab = "talents" },
+    }
+    local a2, c2 = ns.DB.Init(acc, ch)
+    eq(c2.schema, 2)
+    local f = c2.features
+    eq(f.hud, false); eq(f.pickLock, true); eq(f.poisonButtons, false); eq(f.reagentCells, false)
+    eq(f.pocketPins, false); eq(f.reminders, true); eq(f.tooltips, false); eq(f.bagHighlight, true); eq(f.minimap, false)
+    eq(f.pockets, true, "new switches default on"); eq(f.supplies, true); eq(f.locks, true); eq(f.trainer, true); eq(f.poisons, true)
+    eq(c2.pockets.counter, false, "pocket counter option carried over")
+    eq(c2.pockets.count, 3); eq(#c2.pockets.log, 3); eq(c2.pockets.log[2].copper, 20)
+    eq(c2.pockets.totals.life.n, 1234); eq(c2.pockets.totals.life.copper, 98765)
+    eq(c2.pockets.byMob["Defias Thug"].n, 3)
+    eq(c2.pickLock.key, "F", "key kept"); eq(c2.pickLock.enabled, nil, "old switch dropped")
+    eq(c2.rotation.enabled, nil); eq(c2.rotation.showInCombatOnly, true, "HUD option kept")
+    eq(c2.reminders.poisons, false, "reminder sub-switch kept"); eq(c2.reminders.enabled, nil)
+    eq(c2.reminders.poisonCharges, 15); eq(c2.reminders.reagentLow, 5)
+    eq(c2.pocketPins.mine, false); eq(c2.pocketPins.enabled, nil)
+    eq(c2.reagentCells, nil); eq(c2.pocketCounter, nil)
+    eq(c2.window.tab, "home", "removed screen -> home")
+    eq(c2.gold.sessions[1].start, 1, "old data left in place (downgrade-safe)")
+    eq(a2.percentScale, 12); eq(a2.minimap.angle, 100)
+    -- running it again changes nothing
+    ns.DB.Migrate(a2, c2)
+    eq(c2.features.hud, false)
+    ns.DB.Init(ForeverRogueDB, ForeverRogueCharDB)
+end)
+
+test("supplies: classify, best pick per kind, exact-stack macros, stones per hand", function()
+    local Sup = ns.Supplies
+    eq(Sup.Classify({ id = 118, name = "Minor Healing Potion" }), "health")
+    eq(Sup.Classify({ id = 7676, name = "Thistle Tea" }), "tea")
+    eq(Sup.Classify({ id = 2862, name = "Rough Sharpening Stone" }), "stone")
+    eq(Sup.Classify({ id = 1251, name = "Linen Bandage" }), "bandage")
+    eq(Sup.Classify({ id = 99001, name = "Haunch", classID = 0, lines = { "Haunch", "Use: Restores 61 health over 18 sec. Must remain seated while eating." } }), "food")
+    eq(Sup.Classify({ id = 99002, name = "Stew", classID = 0, lines = { "Stew", "Use: Restores 552 health over 21 sec. If you spend at least 10 seconds eating you will become well fed." } }), "buffFood")
+    eq(Sup.Classify({ id = 99003, name = "Water", classID = 0, lines = { "Water", "Use: Restores 151 mana over 21 sec." } }), nil, "no drink: rogues use none")
+    eq(Sup.Classify({ id = 99004, name = "Raw Fish", classID = 0, lines = { "Use: Restores 30 health over 18 sec." } }), nil, "raw food skipped")
+    eq(Sup.Classify({ id = 99005, name = "Linen Cloth", classID = 7, lines = {} }), nil, "trade goods skipped")
+    -- picks from bags
+    S.level = 30
+    S.bagSlots = { [0] = { link(118, "Minor Healing Potion"), link(929, "Healing Potion"), link(2862, "Rough Sharpening Stone"),
+        link(3239, "Rough Weightstone"), link(7676, "Thistle Tea") } }
+    S.bagStacks = { [link(7676, "Thistle Tea")] = 4 }
+    for _, id in ipairs({ 118, 929, 2862, 3239, 7676 }) do S.itemLines["|cff9d9d9d|Hitem:" .. id .. "::::::::|h[x]|h|r"] = nil end
+    for _, l in ipairs(S.bagSlots[0]) do S.itemLines[l] = { l:match("%[(.-)%]") } end
+    S.equipped[16], S.equipped[17] = "item:5001", "item:5003"
+    S.itemInfo[5001] = { classID = 2, subclassID = 15 } -- dagger: sharpening stone
+    S.itemInfo[5003] = { classID = 2, subclassID = 4 }  -- mace: weightstone
+    Sup.ClearCache()
+    local picks = Sup.Picks(nil, 30)
+    eq(picks.health.entry.itemID, 929, "stronger potion first")
+    eq(picks.health.count, 2)
+    eq(picks.tea.count, 4)
+    eq(picks.stone.mh.itemID, 2862, "sharpening stone for the dagger")
+    eq(picks.stone.oh.itemID, 3239, "weightstone for the mace")
+    local a = ns.SuppliesBar.Actions("stone", picks.stone)
+    eq(a.macrotext1, "/use 0 3\n/use 16")
+    eq(a.macrotext2, "/use 0 4\n/use 17")
+    eq(ns.SuppliesBar.Actions("health", picks.health).macrotext1, "/use 0 2", "uses exactly that stack")
+    eq(ns.SuppliesBar.Actions("food", picks.food), nil, "nothing to use: disarmed")
+    -- on the bar: secure attributes out of combat; frozen in combat
+    ns.SuppliesBar.Refresh()
+    local hb = _G.ForeverRogueSupply_health
+    eq(hb:GetAttribute("type"), "macro")
+    eq(hb:GetAttribute("macrotext1"), "/use 0 2")
+    S.combat = true
+    S.bagSlots = { [0] = { link(118, "Minor Healing Potion") } }
+    ns.SuppliesBar.Refresh()
+    eq(hb:GetAttribute("macrotext1"), "/use 0 2", "no re-aim in combat")
+    ns.SuppliesBar.Update()
+    S.combat = false
+    ns.SuppliesBar.Refresh()
+    eq(hb:GetAttribute("macrotext1"), "/use 0 1", "re-aimed after combat")
+    for _, m in ipairs(M.macros) do error("no macros may be created: " .. m.name) end
+    S.bagSlots, S.bagStacks = {}, nil
+    S.equipped[16], S.equipped[17] = nil, nil
+    ns.SuppliesBar.Refresh()
+end)
+
+test("poisons: low charges or low time count as running out (thresholds from Settings)", function()
+    forget()
+    S.level = 30
+    ns.DB.SetSpec("Combat")
+    S.skills = { { name = "Poisons", rank = 100, max = 300 } }
+    S.bagSlots = { [0] = { link(90001, "Instant Poison II"), link(90002, "Deadly Poison") } }
+    S.equipped[16] = "item:5001"
+    S.mainHandLines = { "Dagger", "Instant Poison II (30 min)" }
+    S.weaponEnchant = { ms = 1700000, charges = 40 }
+    local on = ns.Poisons.OnWeapons()
+    eq(ns.Poisons.HandOk(on.mh, "Instant Poison"), true, "40 charges, 28 min: fine")
+    S.weaponEnchant = { ms = 1700000, charges = 12 }
+    on = ns.Poisons.OnWeapons()
+    eq(ns.Poisons.HandOk(on.mh, "Instant Poison"), false, "12 charges < 15")
+    local r
+    for _, x in ipairs(ns.Reminders.Evaluate()) do if x.id == "poison:mh" then r = x end end
+    truthy(r and not r.ok and r.detail:find("12 charges left", 1, true), "reminder names the charges")
+    ns.db.char.reminders.poisonCharges = 10
+    eq(ns.Poisons.HandOk(on.mh, "Instant Poison"), true, "threshold is a setting")
+    ns.db.char.reminders.poisonCharges = 15
+    S.weaponEnchant = { ms = 200000, charges = 40 }
+    on = ns.Poisons.OnWeapons()
+    eq(ns.Poisons.HandOk(on.mh, "Instant Poison"), false, "under 5 minutes")
+    ns.db.char.reminders.poisonMinutes = 3
+    eq(ns.Poisons.HandOk(on.mh, "Instant Poison"), true, "3 minute setting")
+    ns.db.char.reminders.poisonMinutes = 5
+    S.mainHandLines, S.weaponEnchant, S.bagSlots, S.skills = nil, nil, {}, {}
+    S.equipped[16] = nil
+end)
+
+test("reminders: low reagent threshold; quiet when dead or in combat", function()
+    forget()
+    know("Vanish")
+    S.bags[5140] = 3
+    local function flash()
+        for _, x in ipairs(ns.Reminders.Evaluate()) do if x.label == "Flash Powder" then return x end end
+    end
+    local r = flash()
+    truthy(r and not r.ok and r.detail:find("Only 3 left", 1, true), "3 < 5 is low")
+    ns.db.char.reminders.reagentLow = 3
+    truthy(flash().ok, "3 is enough at threshold 3")
+    ns.db.char.reminders.reagentLow = 5
+    truthy(#ns.Reminders.Missing() > 0, "missing while alive")
+    S.units.player = S.units.player or {}
+    S.units.player.dead = true
+    eq(#ns.Reminders.Missing(), 0, "quiet when dead")
+    S.units.player.dead = nil
+    S.combat = true
+    eq(#ns.Reminders.Missing(), 0, "quiet in combat")
+    S.combat = false
+    S.bags[5140] = nil
+    forget()
+end)
+
+test("HUD: energy, combo points and buffs line; sound once at 5 combo points (option)", function()
+    forget()
+    know("Slice and Dice"); know("Sprint")
+    S.energy, S.comboPoints = 55, 3
+    S.auras["Slice and Dice"] = { expirationTime = (S.time or 1000) + 12, duration = 21 }
+    S.auras["Sprint"] = true
+    local line = ns.Cooldowns.HudLine()
+    truthy(line:find("Energy 55", 1, true) and line:find("CP 3/5", 1, true), "energy and combo points: " .. line)
+    truthy(line:find("SnD", 1, true), "Slice and Dice shown")
+    truthy(line:find("Sprint", 1, true), "other buffs that are up")
+    ns.db.char.rotation.cpSound = false
+    eq(ns.Hud.CheckCpSound(5), false, "off by default")
+    ns.db.char.rotation.cpSound = true
+    eq(ns.Hud.CheckCpSound(2), false)
+    eq(ns.Hud.CheckCpSound(5), true, "fires on reaching 5")
+    eq(ns.Hud.CheckCpSound(5), false, "once")
+    ns.db.char.rotation.cpSound = false
+    S.auras["Slice and Dice"], S.auras["Sprint"] = nil, nil
+    S.energy, S.comboPoints = 100, 0
+    forget()
 end)
 
 print(("%d passed, %d failed"):format(passed, failed))

@@ -7,6 +7,7 @@ local M = {}
 M.texts = {}       -- every SetText call, for assertions
 M.events = {}      -- frames registered per event
 M.timers = {}
+M.tickers = {}     -- every C_Timer.NewTicker (cancelled ones stay with .cancelled = true)
 M.state = {
     level = 24, race = "Human", class = "ROGUE", faction = "Alliance", money = 345678, knownNames = {},
     energy = 100, comboPoints = 0, stealthed = false, skills = {}, zone = "Northshire Valley", wallTime = 1763560000,
@@ -30,9 +31,20 @@ local function newObject(kind)
             elseif k == "HookScript" then
                 return function(self, ev, fn) self.__scripts[ev] = fn end
             elseif k == "RegisterEvent" or k == "RegisterUnitEvent" then
-                return function(self, ev) M.events[ev] = M.events[ev] or {} table.insert(M.events[ev], self) end
+                return function(self, ev)
+                    M.events[ev] = M.events[ev] or {}
+                    for _, f in ipairs(M.events[ev]) do if f == self then return end end
+                    table.insert(M.events[ev], self)
+                end
             elseif k == "UnregisterEvent" then
-                return function() end
+                return function(self, ev)
+                    for i, f in ipairs(M.events[ev] or {}) do if f == self then table.remove(M.events[ev], i) return end end
+                end
+            elseif k == "IsEventRegistered" then
+                return function(self, ev)
+                    for _, f in ipairs(M.events[ev] or {}) do if f == self then return true end end
+                    return false
+                end
             elseif k == "Show" then
                 return function(self) self.__shown = true if self.__scripts.OnShow then self.__scripts.OnShow(self) end end
             elseif k == "Hide" then
@@ -92,6 +104,12 @@ function M.Fire(event, ...)
     end
 end
 
+function M.ActiveTickers()
+    local n = 0
+    for _, t in ipairs(M.tickers) do if not t.cancelled then n = n + 1 end end
+    return n
+end
+
 function M.RunTimers()
     local list = M.timers
     M.timers = {}
@@ -124,7 +142,11 @@ G.TooltipDataProcessor = { AddTooltipPostCall = function(_, fn) M.tooltipHook = 
 G.C_Timer = {
     After = function(_, fn) table.insert(M.timers, { fn = fn }) end,
     NewTimer = function(_, fn) local t = { fn = fn, Cancel = function(self) self.cancelled = true end } table.insert(M.timers, t) return t end,
-    NewTicker = function(_, fn) return { Cancel = function() end } end,
+    NewTicker = function(_, fn)
+        local t = { fn = fn, Cancel = function(self) self.cancelled = true end }
+        table.insert(M.tickers, t)
+        return t
+    end,
 }
 G.C_AddOns = { GetAddOnMetadata = function() return "test" end, IsAddOnLoaded = function(n) return S.loadedAddons and S.loadedAddons[n] or false end }
 G.C_Item = {

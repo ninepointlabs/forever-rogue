@@ -14,11 +14,11 @@ local function questRow(L, c)
         if q.type == "poisons" then
             L:Row({ chip = { text = "Level " .. q.level, kind = "info" }, title = "Poisons come from a class quest: " .. q.name,
                 sub = (q.zone and (q.zone .. " · ") or "") .. (q.needs and ("needs " .. q.needs .. " · ") or "") .. (q.reward or "teaches Poisons") .. flag(q),
-                button = { label = "Quest", onClick = function() UI.Select("leveling", "Class quests") end } })
+                button = { label = "Quest", onClick = function() UI.Select("settings", "Reminders") end } })
             return true
         end
     end
-    L:Row({ chip = { text = "Level 20", kind = "info" }, title = "Poisons come from the level-20 class quest", sub = "See Leveling > Class quests." })
+    L:Row({ chip = { text = "Level 20", kind = "info" }, title = "Poisons come from the level-20 class quest", sub = "See Settings > Reminders > Class quests." })
     return false
 end
 
@@ -41,13 +41,22 @@ S["On your weapons"] = function(L, c)
         elseif h == false then title, sub = "No poison", "Nothing on this weapon."
         else
             title = (h.name or "Temporary enchant") .. (h.left and ("  " .. ns.Poisons.FormatLeft(h.left)) or "")
-            sub = (h.charges and (h.charges .. " charges") or "charges not shown") .. (h.stone and (" · also " .. h.stone) or "")
+            local inBags = h.base and stock[h.base] and stock[h.base].total
+            sub = (h.charges and (h.charges .. " charges") or "charges not shown") .. (inBags and (" · " .. inBags .. " more in bags") or "")
+                .. (h.stone and (" · also " .. h.stone) or "")
         end
         local okHand = ns.Poisons.HandOk(h, base)
+        if okHand == false and type(h) == "table" and h.base then
+            local lowSecs, lowCharges = ns.Poisons.Thresholds()
+            if (h.left and h.left < lowSecs) or (h.charges and h.charges < lowCharges) then title = title .. "  " .. UI.Hex(UI.C.warn) .. "running out|r" end
+        end
         L:Row({ chip = { text = ns.Poisons.HAND_LABEL[hand], kind = okHand and "good" or "warn" }, title = title,
             sub = sub .. (want and ("\nSuggested: " .. want .. (ns.db.char[hand == "mh" and "poisonMH" or "poisonOH"].override and " (your pick)" or "")) or "") })
     end
     local rules = ns.Data.PoisonRules
+    if rules and rules.duration_note then
+        L:Note("Duration: sources disagree (30 minutes vs 1 hour), so the time shown is what the game reports. " .. rules.duration_note)
+    end
     if rules and rules.stacks_with_temp_enchant then
         L:Note("Forever: a poison and a sharpening stone or weightstone can sit on the same weapon (Blizzard deep dive; not in client data yet per wowfdb). Verify in game.")
     end
@@ -118,6 +127,7 @@ end
 
 UI.RegisterPanel({
     key = "poisons", label = "Poisons",
+    enabled = function() return ns.Features.On("poisons") end,
     setSub = function(sub) for _, t in ipairs(TABS) do if t == sub then tab = sub end end end,
     render = function(L, c)
         L:Title("Poisons", "What's on your weapons, what to carry, and the reagents and tools you need")

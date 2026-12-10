@@ -62,7 +62,7 @@ function Rotation.IsKnownName(name)
 end
 
 function Rotation.Context(spec, context)
-    local learn = ns.Data.Learn
+    local learn = ns.Data.Play
     local bySpec = learn and learn.rotation and learn.rotation[spec]
     return bySpec and bySpec[context]
 end
@@ -259,4 +259,28 @@ function Rotation.Suggest(spec, context, state, max)
         end
     end
     return out, blocked, ctx
+end
+
+-- "when" condition -> short text for the HUD.
+local WHEN_TEXT = {
+    always = "", buff_missing = "if the buff is missing", debuff_missing = "if it isn't on the target",
+    ready = "when off cooldown", out_of_combat = "out of combat", in_combat = "in combat",
+    manual = "when the situation calls for it", usable = "when it lights up",
+    in_melee = "in melee range", stealthed = "from Stealth", not_stealthed = "out of Stealth",
+    poison_missing = "if a weapon has no poison (or it's running out)",
+}
+function Rotation.WhenText(w)
+    if not w then return "" end
+    if WHEN_TEXT[w] then return WHEN_TEXT[w] end
+    local k, v = w:match("^([%w_]+):(.+)$")
+    if k == "cp_at_least" then return "at " .. v .. "+ combo points" end
+    if k == "cp_below" then return "under " .. v .. " combo points" end
+    if k == "energy_at_least" then return "with " .. v .. "+ Energy" end
+    if k == "energy_below" then return "under " .. v .. " Energy" end
+    if k == "target_hp_below" then return "when the target is below " .. v .. "% health" end
+    if k == "proc" then return "when " .. v .. " procs" end
+    if k == "buff_missing" then return "if " .. v .. " is missing" end
+    if k == "buff_up" then return "while " .. v .. " is up" end
+    if k == "target_debuff_missing" then return "if " .. v .. " isn't on the target" end
+    return w
 end

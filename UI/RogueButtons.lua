@@ -154,7 +154,7 @@ end
 addDef({
     key = "picklock", order = 1, name = "ForeverRoguePickLockButton", cfg = "pickLock", label = "Pick Lock",
     icon = "Interface\\Icons\\Spell_Nature_MoonKey",
-    shouldShow = function() return ns.db.char.pickLock.enabled and knows("Pick Lock") end,
+    shouldShow = function() return ns.Features.On("pickLock") and knows("Pick Lock") end,
     view = function()
         local skill = ns.Rogue.Lockpicking()
         local boxes = ns.Locks.InBags()
@@ -170,7 +170,7 @@ local function poisonDef(hand, order)
         key = "poison" .. hand, order = order, name = hand == "mh" and "ForeverRoguePoisonMHButton" or "ForeverRoguePoisonOHButton",
         cfg = cfgKey, label = ns.Poisons.HAND_LABEL[hand] .. " poison", icon = "Interface\\Icons\\Ability_Poisons",
         shouldShow = function()
-            if not ns.db.char[cfgKey].enabled then return false end
+            if not ns.Features.On("poisonButtons") or not ns.db.char[cfgKey].enabled then return false end
             if hand == "oh" and (UnitLevel("player") or 1) < ns.Stats.DUAL_WIELD_LEVEL then return false end
             return ns.Poisons.Unlocked() == true
         end,
@@ -195,7 +195,8 @@ function Buttons.ReagentLines()
     for _, s in ipairs(ns.Rogue.Supplies()) do
         if s.needed then
             local short = s.name:gsub(" Powder", ""):gsub("Thieves' Tools", "Tools")
-            out[#out + 1] = (s.count > 0 and UI.Hex(UI.C.good) or UI.Hex(UI.C.warn)) .. short .. " " .. s.count .. "|r"
+            local low = s.count == 0 or (s.use ~= "Pick Lock" and s.count < (ns.db.char.reminders.reagentLow or 0))
+            out[#out + 1] = (low and UI.Hex(UI.C.warn) or UI.Hex(UI.C.good)) .. short .. " " .. s.count .. "|r"
         end
     end
     return out
@@ -254,8 +255,8 @@ function Buttons.Refresh()
         Buttons.ApplyKey(def.key)
     end
     local lines = Buttons.UpdatePlain()
-    reagentCell.want = ns.db.char.reagentCells.enabled and #lines > 0
-    counterCell.want = ns.db.char.pocketCounter.enabled and knows("Pick Pocket")
+    reagentCell.want = ns.Features.On("reagentCells") and #lines > 0
+    counterCell.want = ns.Features.On("pockets") and ns.db.char.pockets.counter and knows("Pick Pocket")
     Bar.Layout()
     any = any or reagentCell.want or counterCell.want
     if any and not ticker then

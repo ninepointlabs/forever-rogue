@@ -6,35 +6,39 @@ local UI = ns.UI
 ns.Panels = {}
 ns.PanelOrder = {}
 
--- Panels register themselves: { key, label, render(layout, ctx), badge(), setSub(sub) }
+-- Panels register themselves: { key, label, render(layout, ctx), badge(), setSub(sub), enabled() }
+-- enabled(): false hides the screen from the sidebar (its feature is off).
 function UI.RegisterPanel(p)
     ns.Panels[p.key] = p
     table.insert(ns.PanelOrder, p.key)
 end
 
--- Sidebar groups (Tim approved the mockup, 2026-11-09).
+-- Sidebar groups (v0.2.0: four screens; the reference screens moved to the website).
 UI.NAV = {
     { title = nil, keys = { "home" } },
-    { title = "Play", keys = { "rotation", "gear", "pvp" } },
-    { title = "Rogue", keys = { "pockets", "poisons" } },
-    { title = "Progress", keys = { "leveling", "talents", "gold" } },
-    { title = "Learn", keys = { "learn" } },
-    { title = "More", keys = { "news", "settings" } },
+    { title = "Rogue", keys = { "poisons", "pockets" } },
+    { title = "More", keys = { "settings" } },
 }
 
--- Old tab names (slash commands, links) -> new screen + sub-tab.
+-- Old and short tab names (slash commands, links) -> screen + sub-tab.
 UI.ALIASES = {
-    overview = { "home" }, training = { "leveling", "Trainer" }, spells = { "leveling", "Trainer" },
-    quests = { "leveling", "Class quests" }, mounts = { "leveling", "Riding & gold" }, riding = { "leveling", "Riding & gold" },
-    reminders = { "settings", "Reminders" }, options = { "settings" }, config = { "settings" }, trainer = { "leveling", "Trainer" },
-    sources = { "settings", "About the data" }, about = { "settings", "About" }, changes = { "news" },
-    energy = { "rotation", "Energy" }, cooldowns = { "rotation", "Cooldowns" }, cds = { "rotation", "Cooldowns" },
-    bar = { "settings", "Rogue bar" }, roguebar = { "settings", "Rogue bar" },
-    log = { "pockets", "Log" }, pockets = { "pockets", "Log" }, pickpocket = { "pockets", "Log" }, targets = { "pockets", "Best targets" },
-    boxes = { "pockets", "Boxes" }, locks = { "pockets", "Lockpicking" }, lockpicking = { "pockets", "Lockpicking" }, doors = { "pockets", "Doors" },
-    poison = { "poisons" }, reagents = { "poisons", "Reagents & tools" }, bags = { "gear", "Bags" },
-    weapons = { "leveling", "Weapon skills" }, farms = { "gold", "Farms" }, battle = { "pvp" },
+    overview = { "home" }, options = { "settings" }, config = { "settings" },
+    features = { "settings", "Features" }, bar = { "settings", "Features" }, roguebar = { "settings", "Features" },
+    reminders = { "settings", "Reminders" }, quests = { "settings", "Reminders" },
+    sources = { "settings", "About the data" }, about = { "settings", "About" },
+    log = { "pockets", "Log" }, pickpocket = { "pockets", "Log" }, targets = { "pockets", "Best targets" },
+    boxes = { "pockets", "Boxes" }, locks = { "pockets", "Lockpicking" }, lockpicking = { "pockets", "Lockpicking" },
+    poison = { "poisons" }, reagents = { "poisons", "Reagents & tools" },
 }
+
+-- Is a screen shown? (Its feature may be off.)
+function UI.PanelEnabled(key)
+    local p = ns.Panels[key]
+    if not p then return false end
+    if not p.enabled then return true end
+    local ok, v = pcall(p.enabled)
+    return ok and v and true or false
+end
 
 local W, H, SIDE, HEAD = 980, 700, 210, 56
 -- Fixed content width: GetWidth() on an anchored frame can be 0 before the first layout pass.
@@ -122,7 +126,7 @@ end
 function UI.Select(key, sub)
     local alias = UI.ALIASES[key or ""]
     if alias then key, sub = alias[1], sub or alias[2] end
-    if not ns.Panels[key] then key = "home" end
+    if not ns.Panels[key] or not UI.PanelEnabled(key) then key = "home" end
     UI.Build()
     if sub and ns.Panels[key].setSub then ns.Panels[key].setSub(sub) end
     if frame.current and frame.views[frame.current] then frame.views[frame.current].content:Hide() end
@@ -152,42 +156,29 @@ local function searchIndex()
         if name then table.insert(idx, { kind = kind, name = name, lower = name:lower(), open = open }) end
     end
     local faction = UnitFactionGroup and UnitFactionGroup("player")
-    for _, s in ipairs(ns.Data.Spells) do
-        if not (s.faction and faction and s.faction ~= faction) then
-            add("Spell", s.display, function() UI.Select("learn", "Spells") end)
+    local On = ns.Features.On
+    if On("poisons") then
+        for _, p in ipairs(ns.Data.Poisons or {}) do
+            add("Poison", p.name, function() UI.Select("poisons", "Poisons") end)
         end
     end
-    for _, p in ipairs(ns.Data.Poisons or {}) do
-        add("Poison", p.name, function() UI.Select("poisons", "Poisons") end)
-    end
-    for _, t in ipairs(ns.Data.PickpocketTargets or {}) do
-        add("Pocket", t.mob, function() UI.Select("pockets", "Best targets") end)
-    end
-    for _, j in ipairs(ns.Data.Junkboxes or {}) do add("Box", j.name, function() UI.Select("pockets", "Boxes") end) end
-    for _, j in ipairs(ns.Data.Lockboxes or {}) do add("Box", j.name, function() UI.Select("pockets", "Boxes") end) end
-    for _, b in ipairs(ns.Data.Bags or {}) do
-        if not (b.faction and faction and b.faction ~= "Both" and b.faction ~= faction) then
-            add("Bag", b.name, function() UI.Select("gear", "Bags") end)
+    if On("pockets") then
+        for _, t in ipairs(ns.Data.PickpocketTargets or {}) do
+            add("Pocket", t.mob, function() UI.Select("pockets", "Best targets") end)
         end
     end
-    for _, tree in ipairs(ns.Data.TalentTrees or {}) do
-        for _, t in ipairs(tree.talents) do add("Talent", t.name, function() UI.Select("talents") end) end
-    end
-    local seen = {}
-    local function item(id, name)
-        if seen[id] then return end
-        seen[id] = true
-        add("Item", name, function() UI.OpenGearDetail(id) UI.Select("gear") end)
-    end
-    for _, list in pairs(ns.Data.GearBrackets) do
-        for _, g in ipairs(list) do item(g.item_id, g.name) end
+    if On("locks") then
+        for _, j in ipairs(ns.Data.Junkboxes or {}) do add("Box", j.name, function() UI.Select("pockets", "Boxes") end) end
+        for _, j in ipairs(ns.Data.Lockboxes or {}) do add("Box", j.name, function() UI.Select("pockets", "Boxes") end) end
     end
     for _, q in ipairs(ns.Data.Quests) do
         if not (q.faction and faction and q.faction ~= "Both" and q.faction ~= faction) then
-            add("Quest", q.name, function() UI.Select("leveling", "Class quests") end)
+            add("Quest", q.name, function() UI.Select("settings", "Reminders") end)
         end
     end
-    for _, d in ipairs(ns.Data.Dungeons) do add("Dungeon", d.name, function() UI.Select("leveling", "Zones & dungeons") end) end
+    for _, d in ipairs(ns.Features.LIST) do
+        add("Setting", d.label, function() UI.Select("settings", "Features") end)
+    end
     UI.searchIndex = idx
     return idx
 end
@@ -219,7 +210,7 @@ local function BuildSearch(parent)
     box:SetTextInsets(10, 8, 0, 0)
     box.hint = UI.Text(box, 12, UI.C.dim)
     box.hint:SetPoint("LEFT", 10, 0)
-    box.hint:SetText("Search spells, items, mobs...")
+    box.hint:SetText("Search poisons, mobs, boxes...")
     box.results = CreateFrame("Frame", nil, frame, "BackdropTemplate")
     box.results:SetPoint("TOPLEFT", box, "BOTTOMLEFT", 0, -4)
     box.results:SetWidth(320)
@@ -303,7 +294,7 @@ local function BuildPicker(parent)
     sub:SetPoint("TOP", title, "BOTTOM", 0, -8)
     sub:SetWidth(560)
     sub:SetJustifyH("CENTER")
-    sub:SetText("Rotation, gear tips, reminders and lessons all follow this choice. Change it any time from the spec pill at the top.")
+    sub:SetText("Poison picks, the HUD hint and gear tips follow this choice. Change it any time from the spec pill at the top.")
     f.sub = sub
     f.cards = {}
     local cardW, gap = 200, 18
@@ -349,7 +340,7 @@ local function BuildPicker(parent)
         if level < 10 then
             f.sub:SetText(("You're level %d: talents start at 10, so nothing is locked in yet. Pick the spec you plan to level as; everything follows it and you can change it any time. The plan: level as %s, then at 40 make dual spec Combat (A) + Subtlety (B). Subtlety is the solo and PvP alternative; Assassination comes online once Mutilate is reached (row 7)."):format(level, ns.RECOMMENDED_LEVELING_SPEC))
         else
-            f.sub:SetText("Rotation, gear tips, reminders and lessons all follow this choice. Change it any time from the spec pill at the top. Dual spec at 40: Combat (A) + Subtlety (B).")
+            f.sub:SetText("Poison picks, the HUD hint and gear tips follow this choice. Change it any time from the spec pill at the top. Dual spec at 40: Combat (A) + Subtlety (B).")
         end
         for key, c in pairs(f.cards) do
             local s = ns.Specs[key]
@@ -358,6 +349,42 @@ local function BuildPicker(parent)
     end)
     f:Hide()
     return f
+end
+
+-- Lay out the sidebar: screens whose feature is off are hidden, and a group
+-- with no screen left loses its label. Called on build and on FEATURE_CHANGED.
+function UI.RefreshNav()
+    UI.searchIndex = nil
+    if not frame or not frame.navButtons then return end
+    local side = frame.side
+    local y = -54
+    for gi, group in ipairs(UI.NAV) do
+        local shown = {}
+        for _, key in ipairs(group.keys) do
+            local b = frame.navButtons[key]
+            if b then
+                local on = UI.PanelEnabled(key)
+                b:SetShown(on)
+                if on then table.insert(shown, b) end
+            end
+        end
+        local lbl = frame.navLabels[gi]
+        if lbl then lbl:SetShown(#shown > 0) end
+        if #shown > 0 then
+            y = y - 6
+            if lbl then
+                lbl:ClearAllPoints()
+                lbl:SetPoint("TOPLEFT", side, "TOPLEFT", 24, y)
+                y = y - 20
+            end
+            for _, b in ipairs(shown) do
+                b:ClearAllPoints()
+                b:SetPoint("TOPLEFT", side, "TOPLEFT", 12, y)
+                y = y - 33
+            end
+        end
+    end
+    if frame.current and not UI.PanelEnabled(frame.current) and frame:IsShown() then UI.Select("home") end
 end
 
 function UI.Build()
@@ -375,7 +402,7 @@ function UI.Build()
     frame:SetScript("OnDragStop", frame.StopMovingOrSizing)
     UI.Backdrop(frame, UI.C.bg, UI.C.border)
     table.insert(UISpecialFrames, "ForeverRogueFrame")
-    frame.views, frame.navButtons = {}, {}
+    frame.views, frame.navButtons, frame.current = {}, {}, false
 
     -- Header
     local head = CreateFrame("Frame", nil, frame, "BackdropTemplate")
@@ -456,21 +483,18 @@ function UI.Build()
     frame.side = side
     frame.search = BuildSearch(side)
 
-    local y = -54
-    for _, group in ipairs(UI.NAV) do
-        y = y - 6
+    frame.navLabels = {}
+    for gi, group in ipairs(UI.NAV) do
         if group.title then
             local lbl = UI.Text(side, 11, UI.C.label)
-            lbl:SetPoint("TOPLEFT", 24, y)
             lbl:SetText(group.title:upper())
-            y = y - 20
+            frame.navLabels[gi] = lbl
         end
         for _, key in ipairs(group.keys) do
             local p = ns.Panels[key]
             if p then
                 local t = CreateFrame("Button", nil, side)
                 t:SetSize(SIDE - 24, 31)
-                t:SetPoint("TOPLEFT", 12, y)
                 t.bg = t:CreateTexture(nil, "BACKGROUND")
                 t.bg:SetAllPoints()
                 t.bar = t:CreateTexture(nil, "ARTWORK")
@@ -493,10 +517,10 @@ function UI.Build()
                 t:SetScript("OnLeave", function(s) if frame.current ~= key then s.bg:SetColorTexture(1, 1, 1, 0) end end)
                 t:SetScript("OnClick", function() UI.Select(key) end)
                 frame.navButtons[key] = t
-                y = y - 33
             end
         end
     end
+    frame.side = side
     local foot = UI.Text(side, 10, UI.C.dim)
     foot:SetPoint("BOTTOMLEFT", 24, 14)
     foot:SetText("Data checked " .. ((ns.Data.Meta and ns.Data.Meta.checked) or "?"))
@@ -510,11 +534,11 @@ function UI.Build()
     frame.scroll:SetPoint("BOTTOMRIGHT", -34, 14)
 
     frame.picker = BuildPicker(frame)
+    UI.RefreshNav()
     frame:SetScript("OnShow", function() UI.Refresh() end)
     frame:Hide()
 
     ns.On("SPEC_CHANGED", function() UI.Refresh() end)
-    ns.On("CHANGES_READ", function() UI.Refresh() end)
     return frame
 end
 

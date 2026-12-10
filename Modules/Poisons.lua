@@ -15,7 +15,16 @@ Poisons.SLOTS = { mh = 16, oh = 17 }
 Poisons.HAND_LABEL = { mh = "Main hand", oh = "Off hand" }
 -- Temp-enchant words on weapon tooltips (sharpening stones / weightstones / oils).
 Poisons.STONE_WORDS = { "Sharpened", "Weighted", "Sharpening", "Weightstone", "Oil" }
-Poisons.LOW_SECONDS = 300 -- buttons re-arm and reminders fire under 5 minutes left
+Poisons.LOW_SECONDS = 300 -- default: buttons re-arm and reminders fire under 5 minutes left
+Poisons.LOW_CHARGES = 15  -- default: ... or under 15 charges (when the client shows charges)
+
+-- Thresholds from Settings > Features > Reminders (fall back to the defaults).
+function Poisons.Thresholds()
+    local r = ns.db and ns.db.char and ns.db.char.reminders
+    local secs = r and r.poisonMinutes and r.poisonMinutes * 60 or Poisons.LOW_SECONDS
+    local charges = r and r.poisonCharges or Poisons.LOW_CHARGES
+    return secs, charges
+end
 
 local function secret(v) return ns.Auras.IsSecret(v) end
 
@@ -192,7 +201,9 @@ function Poisons.HandOk(on, base)
     if on == "noweapon" then return true end
     if on == false then return false end
     if base and on.base and on.base ~= base then return false end
-    if on.left and on.left < Poisons.LOW_SECONDS then return false end
+    local lowSecs, lowCharges = Poisons.Thresholds()
+    if on.left and on.left < lowSecs then return false end
+    if on.base and on.charges and lowCharges and on.charges < lowCharges then return false end
     if not on.base then return false end -- only a stone/oil (or an effect we can't name): a poison still fits
     return true
 end

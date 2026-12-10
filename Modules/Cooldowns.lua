@@ -15,7 +15,7 @@ ns.Cooldowns = CD
 
 -- Names only; every number shown comes from the game. Cooldown lengths are
 -- never hard-coded here.
-CD.SPELLS = { "Riposte", "Shank", "Ghostly Strike", "Kick", "Gouge", "Kidney Shot", "Vanish", "Evasion", "Sprint", "Blind",
+CD.SPELLS = { "Shank", "Riposte", "Ghostly Strike", "Kick", "Gouge", "Kidney Shot", "Vanish", "Evasion", "Sprint", "Blind",
     "Blade Flurry", "Adrenaline Rush", "Cold Blood", "Preparation", "Premeditation", "Feint", "Distract", "Stealth" }
 -- Buffs on you worth showing: { aura, maxStacks? }.
 CD.PROCS = {
@@ -25,7 +25,10 @@ CD.PROCS = {
     { aura = "Blade Flurry" },
     { aura = "Evasion" },
     { aura = "Cold Blood" },
+    { aura = "Sprint" },
+    { aura = "Poised" }, -- Forever: next ability costs 10 less (from 18)
 }
+CD.SHORT = { ["Slice and Dice"] = "SnD", ["Adrenaline Rush"] = "AR", ["Blade Flurry"] = "BF", ["Cold Blood"] = "CB" }
 
 -- Known cooldowns: { spell, left (sec|nil hidden), start, duration, readable }.
 function CD.List(knows)
@@ -69,17 +72,21 @@ function CD.Procs(knows, find)
     return out
 end
 
--- One short line for the HUD: Energy, Combo Points and Slice and Dice.
+-- One short line for the HUD: Energy, Combo Points, Slice and Dice (always,
+-- once known) and any other buff of yours that is up.
 function CD.HudLine(knows, find)
-    local line = ns.Rogue.HudLine()
+    local parts = { ns.Rogue.HudLine() }
     for _, p in ipairs(CD.Procs(knows, find)) do
+        local short = CD.SHORT[p.aura] or p.aura
         if p.aura == "Slice and Dice" then
-            if p.up == nil then return line .. " · SnD hidden" end
-            if p.up then return line .. " · SnD " .. (p.left and (math.floor(p.left) .. "s") or "up") end
-            return line .. " · SnD off"
+            if p.up == nil then parts[#parts + 1] = "SnD hidden"
+            elseif p.up then parts[#parts + 1] = "SnD " .. (p.left and (math.floor(p.left) .. "s") or "up")
+            else parts[#parts + 1] = "SnD off" end
+        elseif p.up then
+            parts[#parts + 1] = short .. (p.left and (" " .. math.floor(p.left) .. "s") or "")
         end
     end
-    return line
+    return table.concat(parts, " · ")
 end
 
 function CD.OnCast() end -- kept for the cast event hook; nothing to track yet

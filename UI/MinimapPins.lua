@@ -70,7 +70,7 @@ end
 -- One placement pass. Returns the number of pins shown (tests read it).
 function MP.Update()
     local cfg = ns.db and ns.db.char.pocketPins
-    if not holder or not cfg or not cfg.enabled then hideFrom(1) return 0 end
+    if not holder or not cfg or not ns.Features.On("pocketPins") then hideFrom(1) return 0 end
     local mapID, px, py = ns.PocketPins.PlayerPosition()
     if not mapID then hideFrom(1) return 0 end
     local size = ns.PocketPins.MapYards(mapID)
@@ -102,28 +102,33 @@ end
 -- Spot lists change on zone, level and new log entries.
 function MP.Invalidate() spots = nil end
 
+local function tick(_, dt)
+    elapsed = elapsed + (dt or 0)
+    if elapsed < MP.UPDATE_EVERY then return end
+    elapsed = 0
+    pcall(MP.Update)
+end
+
+-- On: holder shown with its OnUpdate. Off: OnUpdate removed, holder hidden
+-- (never created if the feature was off from login).
 function MP.Refresh()
+    local on = ns.Features.On("pocketPins")
     if not holder then
+        if not on then return 0 end
         holder = CreateFrame("Frame", "ForeverRoguePinHolder", Minimap)
         holder:SetAllPoints(Minimap)
         holder:SetFrameLevel((Minimap.GetFrameLevel and Minimap:GetFrameLevel() or 1) + 5)
-        holder:SetScript("OnUpdate", function(_, dt)
-            elapsed = elapsed + (dt or 0)
-            if elapsed < MP.UPDATE_EVERY then return end
-            elapsed = 0
-            pcall(MP.Update)
-        end)
     end
     MP.Invalidate()
-    local on = ns.db.char.pocketPins.enabled
+    holder:SetScript("OnUpdate", on and tick or nil)
     holder:SetShown(on)
     return MP.Update()
 end
 
+function MP.Holder() return holder end
+
 function MP.Toggle(v)
-    local cfg = ns.db.char.pocketPins
-    if v == nil then v = not cfg.enabled end
-    cfg.enabled = v and true or false
-    MP.Refresh()
-    ns.Print("Pickpocket spots on the minimap " .. (cfg.enabled and "on" or "off") .. ".")
+    if v == nil then v = not ns.Features.On("pocketPins") end
+    ns.Features.Set("pocketPins", v)
+    ns.Print("Pickpocket spots on the minimap " .. (ns.Features.On("pocketPins") and "on" or "off") .. ".")
 end

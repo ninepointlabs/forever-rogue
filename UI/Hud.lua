@@ -1,4 +1,9 @@
--- On-screen rotation helper + toasts. Advice only: icons and text, no casting.
+-- Rogue HUD + toasts. Advice only: icons and text, no casting.
+--   * Energy, combo points, Slice and Dice and other buffs on you (Cooldowns.HudLine)
+--   * your cooldowns (Rotation.Cooldowns for the spec, else Cooldowns.SPELLS)
+--   * optional next-ability hint for your spec (rotation.hint)
+--   * optional sound when you reach 5 combo points (rotation.cpSound)
+-- Off when the "hud" feature is off: hidden, no ticker, no events (Core/Boot.lua).
 local _, ns = ...
 local UI = ns.UI
 
@@ -87,31 +92,35 @@ local function cdText(left)
     return ("%d"):format(math.ceil(left))
 end
 
+local lastCp
+-- Sound once when combo points reach 5 (option, off by default). Pure for tests.
+function Hud.CheckCpSound(cp)
+    local fire = ns.db.char.rotation.cpSound and type(cp) == "number" and cp >= 5 and (lastCp or 0) < 5
+    if type(cp) == "number" then lastCp = cp end
+    if fire then
+        local play = rawget(_G, "PlaySound")
+        if play then pcall(play, 8959) end -- raid warning sound
+    end
+    return fire and true or false
+end
+
 function Hud.Update()
     if not hud or not hud:IsShown() then return end
+    local cfg = ns.db.char.rotation
     local spec = ns.DB.ActiveSpec()
-    local context = ns.DB.Profile().rotationContext or "solo"
-    local suggestions, blocked, ctx = ns.Rotation.Suggest(spec, context, nil, 3)
-    hud.title:SetText(UI.Hex(UI.Accent()) .. spec .. "|r · " .. ns.Rotation.CONTEXT_LABELS[context])
+    local context = (spec and ns.DB.Profile().rotationContext) or "solo"
     hud:SetBackdropBorderColor(unpack(UI.Accent()))
-    local healing = ctx and ctx.kind == "healing"
-    hud.main:SetShown(not healing)
-    hud.q1:SetShown(not healing)
-    hud.q2:SetShown(not healing)
-    hud.name:SetShown(not healing)
-    hud.list:SetShown(healing)
-    if healing then
-        local lines = {}
-        for i, step in ipairs(ctx.priority or {}) do
-            if i > 4 then break end
-            if ns.Rotation.Known(step.spell) then
-                local left = step.when == "ready" and ns.Rotation.LiveState.cooldown(step.spell) or nil
-                local status = left and left > 0.1 and (UI.Hex(UI.C.dim) .. " (" .. cdText(left) .. ")|r") or ""
-                table.insert(lines, ("%d. %s%s"):format(#lines + 1, step.spell, status))
-            end
-        end
-        hud.list:SetText(table.concat(lines, "\n"))
-    else
+    Hud.CheckCpSound(ns.Rogue.ComboPoints())
+    local hint = cfg.hint and spec ~= nil
+    local suggestions, blocked, ctx = {}, false, nil
+    if spec then suggestions, blocked, ctx = ns.Rotation.Suggest(spec, context, nil, 3) end
+    hud.title:SetText(spec and (UI.Hex(UI.Accent()) .. spec .. "|r · " .. ns.Rotation.CONTEXT_LABELS[context]) or "Rogue HUD")
+    hud.list:Hide()
+    hud.main:SetShown(hint)
+    hud.q1:SetShown(hint)
+    hud.q2:SetShown(hint)
+    hud.name:SetShown(hint)
+    if hint then
         local function set(btn, step)
             if step then
                 btn.tex:SetTexture(ns.Rotation.Icon(step.spell))
@@ -131,8 +140,9 @@ function Hud.Update()
             hud.name:SetText(UI.Hex(UI.C.dim) .. (UnitExists("target") and "Nothing to suggest" or "No target") .. "|r")
         end
     end
-    -- Cooldown row.
-    local cds = ns.Rotation.Cooldowns(ctx)
+    -- Cooldown row: the spec's "ready" steps, else the general list.
+    local cds = ctx and ns.Rotation.Cooldowns(ctx) or {}
+    if #cds == 0 then cds = ns.Cooldowns.SPELLS end
     local shown = 0
     for _, name in ipairs(cds) do
         if shown >= #hud.cds then break end
@@ -151,7 +161,7 @@ function Hud.Update()
     hud.procs:SetText(Hud.ProcLine() or "")
 end
 
--- Proc line: Maelstrom Weapon stacks (once you have the talent).
+-- Energy, combo points and buffs on you.
 function Hud.ProcLine()
     local line = ns.Cooldowns.HudLine()
     if not line then return nil end
@@ -159,10 +169,10 @@ function Hud.ProcLine()
 end
 
 function Hud.Refresh()
+    if not hud and not ns.Features.On("hud") then return end
     build()
     local cfg = ns.db.char.rotation
-    local spec = ns.DB.ActiveSpec()
-    local show = cfg.enabled and spec ~= nil and (not cfg.showInCombatOnly or UnitAffectingCombat("player"))
+    local show = ns.Features.On("hud") and (not cfg.showInCombatOnly or UnitAffectingCombat("player"))
     hud:SetShown(show)
     if show and not ticker then
         ticker = C_Timer.NewTicker(0.25, function() pcall(Hud.Update) end)
