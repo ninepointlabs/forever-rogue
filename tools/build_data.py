@@ -8,8 +8,9 @@ Inputs:
     research/data.json   structured Forever Rogue facts (every record carries
                          source_url + checked; those are kept in the Lua so the
                          addon can cite them in-game)
-    content/learn.json   teaching text + rotation priorities (hand-written,
-                         sourced; see content/README.md)
+    content/learn.json   rotation priorities (hand-written, sourced; see
+                         content/README.md). Only `rotation` ships, as Data/Play.lua;
+                         the teaching text is for the website since v0.2.0.
 
 Nothing in Data/*.lua is typed by hand: change the JSON and re-run this.
 Data/Changes.lua is NOT written here; the change poller owns it.
@@ -262,25 +263,12 @@ def build(data: dict, learn: dict | None, talents: dict | None = None, sources: 
         "TrainerLevels": trainer_levels,
         "KeySpells": key,
         "TalentSpells": merged(data, "talent_and_other_spell_ids"),
-        "Milestones": data["milestones"],
     }, src, files)
 
     write("Quests.lua", {
+        # Class quests (reminders); racials feed the rotation's availability check.
         "Quests": merged(data, "quests"),
         "Racials": merged(data, "racials"),
-        "RaceNotes": data.get("race_notes"),
-        "ClassTrainers": data.get("class_trainers"),
-    }, src, files)
-
-    builds = {spec: [] for spec in SPECS}
-    builds["Other"] = []
-    for b in data.get("builds", []):
-        spec = TREE_TO_SPEC.get(b["spec"], b["spec"])
-        builds[spec if spec in SPECS else "Other"].append(b)
-    write("Builds.lua", {
-        "Builds": builds,
-        "TalentChanges": merged(data, "talent_changes"),
-        "Rotations": rot,
     }, src, files)
 
     priorities = {}
@@ -298,39 +286,11 @@ def build(data: dict, learn: dict | None, talents: dict | None = None, sources: 
         priorities[p["spec"]] = {"keys": parse_priority(p["priority"]), "text": p["priority"],
                                  "source_url": p["source_url"], "checked": p["checked"]}
 
-    brackets: dict[str, list] = {}
-    for g in data.get("gear_by_bracket", []):
-        brackets.setdefault(g["bracket"], []).append(g)
-
-    def bracket_key(b: str):
-        m = re.search(r"(\d+)", b)
-        return (0, int(m.group(1)), b) if m else (1, 0, b)
-
-    order = sorted(brackets, key=bracket_key)
-    for b in ("level 60 pre-raid", "raid BiS"):
-        if b not in order:
-            order.append(b)
+    # Gear: only the stat weights behind the tooltip upgrade tips and bag glow.
+    # Gear lists by bracket moved to the website (research/TRIM-PLAN.md).
     write("Gear.lua", {
-        "GearBrackets": brackets,
-        # Brackets the UI shows; any without data renders as "not published yet".
-        "GearBracketOrder": order,
-        "OtherWeapons": data.get("other_weapons") or {"note": ""},
-        "BiS": data.get("bis") or {},
         "StatPriority": priorities,
         "StatConversions": conversions,
-        "Consumables": merged(data, "consumables_enchants"),
-        "Professions": data.get("professions") or {},
-    }, src, files)
-
-    write("World.lua", {
-        "Zones": merged(data, "zones_by_level"),
-        "NewZones": merged(data, "new_zones"),
-        "Dungeons": [dict(d, new_in_forever=str(d.get("new_in_forever")).lower() == "true") for d in data.get("dungeons", [])],
-        "Raids": merged(data, "raids"),
-        "RaidRules": data.get("raid_rules"),
-        "Roadmap": merged(data, "roadmap"),
-        "Riding": merged(data, "riding"),
-        "Mounts": merged(data, "mounts"),
     }, src, files)
 
     # Rogue additions: poisons, pockets, boxes, Lockpicking, bags, gold, weapon
@@ -347,11 +307,6 @@ def build(data: dict, learn: dict | None, talents: dict | None = None, sources: 
                     r["coords_text"] = c
             out.append(r)
         return out
-    skills = []
-    for w in merged(data, "weapon_skills"):
-        w = dict(w)
-        w["trainers"] = coords(w.get("trainers") or [])
-        skills.append(w)
     write("Rogue.lua", {
         "Poisons": merged(data, "poisons"),
         "PoisonRules": data.get("poison_rules"),
@@ -360,57 +315,20 @@ def build(data: dict, learn: dict | None, talents: dict | None = None, sources: 
         "Lockboxes": merged(data, "lockboxes"),
         "LockpickRules": data.get("lockpick_rules"),
         "LockpickRoute": coords(merged(data, "lockpick_route")),
-        "LockDoors": merged(data, "lock_doors"),
-        "Bags": coords(merged(data, "bags")),
-        "BagRules": data.get("bag_rules"),
-        "GoldFarms": coords(merged(data, "gold_farms")),
-        "GoldTips": merged(data, "gold_tips"),
-        "WeaponSkills": skills,
         "RogueSupplies": merged(data, "rogue_supplies"),
-        "LegacyPerks": merged(data, "legacy_perks"),
-        "StealthNotes": merged(data, "stealth_notes"),
     }, src, files)
-    write("PvP.lua", {"PvP": data.get("pvp")}, src, files)
 
     write("Notes.lua", {
         # Parts write gaps as {gap} or {topic, detail}; the addon reads `gap`.
         "Gaps": [dict(g, gap=g.get("gap") or ": ".join(x for x in (g.get("topic"), g.get("detail")) if x)) for g in merged(data, "gaps")],
         "Conflicts": merged(data, "conflicts"),
-        "ChangesLog": merged(data, "changes_log"),
-        "ChangeSources": merged(data, "change_sources"),
-        "Addons": merged(data, "addons"),
-        "AddonDev": data.get("addon_dev"),
     }, src, files)
 
-    if talents is not None:
-        trees = talents["trees"]
-        tbv = dict(trees_by_version or {})
-        tbv.setdefault(talents["version"], trees)
-        decoded = []
-        for b in data.get("builds", []):
-            if not b.get("talent_calc_url"):
-                continue
-            rec = {"spec": TREE_TO_SPEC.get(b["spec"], b["spec"]), "purpose": b["purpose"], "url": b["talent_calc_url"],
-                   "source_url": b["source_url"], "checked": b["checked"]}
-            rec.update(decode_any(b["talent_calc_url"], trees, tbv))
-            decoded.append(rec)
-        meta = {k: talents[k] for k in ("version", "client_build", "source_url", "page_url", "checked")}
-        write("Talents.lua", {"TalentTrees": trees, "TalentTreesMeta": meta, "DecodedBuilds": decoded},
-              "research/talents_rogue*.json + research/data.json builds", files)
-
-    if sources is not None:
-        write("ItemSources.lua", {
-            "ItemSources": {int(k): v for k, v in sources["items"].items()},
-            "QuestSources": {int(k): v for k, v in sources["quests"].items()},
-            "ItemSourcesMeta": {"source": sources["source"], "checked": sources["checked"]},
-        }, "research/item_sources.json (tools/fetch_item_sources.py)", files)
-    else:
-        files["ItemSources.lua"] = HEADER.format(inputs="(research/item_sources.json missing)") + "\nns.Data.ItemSources = {}\nns.Data.QuestSources = {}\n"
-
+    # Learn the Rogue moved to the website; only the rotation priorities (HUD hint) ship.
     if learn is not None:
-        write("Learn.lua", {"Learn": learn}, "content/learn.json", files)
+        write("Play.lua", {"Play": {"rotation": learn.get("rotation")}}, "content/learn.json (rotation only)", files)
     else:
-        files["Learn.lua"] = HEADER.format(inputs="(content/learn.json missing)") + "\nns.Data.Learn = nil\n"
+        files["Play.lua"] = HEADER.format(inputs="(content/learn.json missing)") + "\nns.Data.Play = nil\n"
     return files
 
 

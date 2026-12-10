@@ -1,4 +1,5 @@
--- Pockets & Locks: Log · Best targets · Boxes · Lockpicking · Doors.
+-- Pockets & Locks: Log · Best targets (Pick Pocket log feature) · Boxes · Lockpicking
+-- (Boxes and Lockpicking feature). Tabs of a feature that is off are hidden.
 -- The Pick Pocket log is the player's own; "Best targets" shows GoldScout's
 -- crowdsourced numbers (Tim's decision, 2026-11-19), labelled "Community data
 -- (GoldScout)" with sample size and an "unconfirmed" badge, side by side with
@@ -6,7 +7,13 @@
 local _, ns = ...
 local UI = ns.UI
 
-local TABS = { "Log", "Best targets", "Boxes", "Lockpicking", "Doors" }
+local TABS = { "Log", "Best targets", "Boxes", "Lockpicking" }
+local TAB_FEATURE = { Log = "pockets", ["Best targets"] = "pockets", Boxes = "locks", Lockpicking = "locks" }
+local function tabs()
+    local out = {}
+    for _, t in ipairs(TABS) do if ns.Features.On(TAB_FEATURE[t]) then out[#out + 1] = t end end
+    return out
+end
 local tab = "Log"
 local S = {}
 UI.PocketSections = S
@@ -71,9 +78,9 @@ end
 
 local function pinChecks(L)
     local cfg = ns.db.char.pocketPins
-    L:Check("Show pickpocket spots on the minimap", cfg.enabled, function(v) ns.MinimapPins.Toggle(v) UI.Refresh() end,
+    L:Check("Show pickpocket spots on the minimap", ns.Features.On("pocketPins"), function(v) ns.Features.Set("pocketPins", v) end,
         "Researched spots that have coordinates (near your level) and the spots where you picked pockets. Open world only. /frogue pins")
-    if cfg.enabled then
+    if ns.Features.On("pocketPins") then
         L:Check("  Researched spots (fan guides, GoldScout hotspots)", cfg.research, function(v) cfg.research = v ns.MinimapPins.Refresh() UI.Refresh() end)
         L:Check("  My own spots (from the log)", cfg.mine, function(v) cfg.mine = v ns.MinimapPins.Refresh() UI.Refresh() end)
     end
@@ -196,24 +203,18 @@ S.Lockpicking = function(L, c)
     if rules then L:Note(rules.notes or "Cap = level x 5.") L:Source(rules) end
 end
 
-S.Doors = function(L, c)
-    local lp = ns.Rogue.Lockpicking()
-    L:Text(UI.Hex(UI.C.dim) .. "Locked doors and chests in dungeons you can open with Pick Lock (Classic values; verify in Forever).|r", { size = 12 })
-    for _, d in ipairs(ns.Data.LockDoors or {}) do
-        local col = ns.Locks.Color(lp and lp.rank or nil, d.skill)
-        L:Row({ chip = { text = tostring(d.skill or "?"), kind = (col == "red" or col == "unknown") and "neutral" or "good" }, title = d.dungeon .. ": " .. (d.what or ""), sub = ns.Locks.COLOR_TEXT[col] .. flag(d) })
-        L:Source(d)
-    end
-    if not (ns.Data.LockDoors and ns.Data.LockDoors[1]) then L:Flag("No door data in the research.") end
-end
-
 UI.RegisterPanel({
     key = "pockets", label = "Pockets & Locks",
+    enabled = function() return ns.Features.AnyOn("pockets", "locks") end,
     setSub = function(sub) for _, t in ipairs(TABS) do if t == sub then tab = sub end end end,
     render = function(L, c)
-        L:Title("Pockets & Locks", "Your Pick Pocket log, the best targets, boxes and Lockpicking")
+        local sub = ns.Features.On("pockets") and ns.Features.On("locks") and "Your Pick Pocket log, the best targets, boxes and lockpicking"
+            or (ns.Features.On("pockets") and "Your Pick Pocket log and the best targets" or "Your boxes and lockpicking")
+        L:Title("Pockets & Locks", sub)
+        local list = tabs()
+        if not ns.Features.On(TAB_FEATURE[tab] or "pockets") then tab = list[1] or "Log" end
         local items = {}
-        for _, t in ipairs(TABS) do table.insert(items, { label = t, active = tab == t, onClick = function() tab = t UI.Refresh() end }) end
+        for _, t in ipairs(list) do table.insert(items, { label = t, active = tab == t, onClick = function() tab = t UI.Refresh() end }) end
         L:Tabs(items)
         ;(S[tab] or S.Log)(L, c)
     end,

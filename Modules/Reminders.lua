@@ -39,9 +39,10 @@ function Reminders.Reagents()
     return out
 end
 
--- Returns { {id, label, ok, detail, icon} ... }.
+-- Returns { {id, label, ok, detail, icon} ... }. Empty when Reminders is off.
 function Reminders.Evaluate()
     local cfg = ns.db.char.reminders
+    if not ns.Features.On("reminders") then return {} end
     local out = {}
     local function add(id, enabled, applies, label, ok, detail, icon)
         if enabled and applies then
@@ -60,10 +61,17 @@ function Reminders.Evaluate()
             local h = on and on[hand]
             if want and h ~= "noweapon" then
                 local ok = ns.Poisons.HandOk(h, nil)
+                local why = "missing"
+                if type(h) == "table" and h.base then
+                    local lowSecs, lowCharges = ns.Poisons.Thresholds()
+                    if h.left and h.left < lowSecs then why = ns.Poisons.FormatLeft(h.left) .. " left"
+                    elseif h.charges and h.charges < lowCharges then why = h.charges .. " charges left" end
+                end
+                local how = ns.Features.On("poisonButtons") and ("Press the " .. (hand == "mh" and "MH" or "OH") .. " poison button on the Rogue bar: " .. want .. ".")
+                    or ("Apply " .. want .. ".")
                 add("poison:" .. hand, cfg.poisons, true, "Poison (" .. ns.Poisons.HAND_LABEL[hand]:lower() .. ")",
                     ok ~= false,
-                    ok == nil and "can't read your weapons right now"
-                        or ("Press the " .. (hand == "mh" and "MH" or "OH") .. " poison button on the Rogue bar: " .. want .. ". Lasts 30 minutes."),
+                    ok == nil and "can't read your weapons right now" or (why .. ". " .. how),
                     "Interface\\Icons\\Ability_Poisons")
             end
         end
@@ -74,7 +82,9 @@ function Reminders.Evaluate()
             add("tools", cfg.thievesTools, true, r.name, r.count > 0, "You have no " .. r.name .. " (Pick Lock needs them in your bags).",
                 "Interface\\Icons\\INV_Misc_Gear_03")
         else
-            add("reagent:" .. r.name, cfg.reagents, true, r.name, r.count > 0, "You have none (for " .. tostring(r.use) .. ").",
+            local low = cfg.reagentLow or 0
+            add("reagent:" .. r.name, cfg.reagents, true, r.name, r.count > 0 and r.count >= low,
+                (r.count == 0 and "You have none" or ("Only " .. r.count .. " left")) .. " (for " .. tostring(r.use) .. ").",
                 "Interface\\Icons\\INV_Misc_Bag_10")
         end
     end
@@ -87,8 +97,18 @@ function Reminders.Evaluate()
     return out
 end
 
+-- Quiet while it couldn't help: in combat, dead, or on a flight path.
+function Reminders.Quiet()
+    if InCombatLockdown() then return true end
+    local dead = rawget(_G, "UnitIsDeadOrGhost")
+    if dead and dead("player") then return true end
+    local taxi = rawget(_G, "UnitOnTaxi")
+    if taxi and taxi("player") then return true end
+    return false
+end
+
 function Reminders.Missing()
-    if not ns.db.char.reminders.enabled or InCombatLockdown() then return {} end
+    if not ns.Features.On("reminders") or Reminders.Quiet() then return {} end
     local miss = {}
     for _, r in ipairs(Reminders.Evaluate()) do
         if not r.ok then table.insert(miss, r) end

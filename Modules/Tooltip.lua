@@ -6,21 +6,6 @@ ns.Tooltip = Tooltip
 
 local GREEN, RED, GREY, GOLD, WHITE = "|cff3fdc5a", "|cffff5050", "|cff9a9a9a", "|cffffd200", "|cffffffff"
 
--- itemID -> research notes (gear lists) so the tooltip can say "recommended".
-local index
-local function ResearchIndex()
-    if index then return index end
-    index = {}
-    for bracket, list in pairs(ns.Data.GearBrackets or {}) do
-        for _, g in ipairs(list) do
-            index[g.item_id] = index[g.item_id] or {}
-            table.insert(index[g.item_id], bracket .. " list (" .. (g.source or "?") .. ")")
-        end
-    end
-    return index
-end
-Tooltip.ResearchIndex = ResearchIndex
-
 -- Against an (almost) empty slot a percentage is meaningless (+5175% in Tim's
 -- screenshot); say "much better/worse" past 300%.
 local function pctText(v)
@@ -106,15 +91,13 @@ function Tooltip.LinesFor(link, spec, profile, level, percentScale, opts)
     elseif res.delta and res.delta > 0.05 and not canWear then
         table.insert(lines, GOLD .. ("Upgrade once you reach level %d.|r"):format(res.minLevel))
     end
-    local itemID = tonumber(link:match("item:(%d+)"))
-    local notes = itemID and ResearchIndex()[itemID]
-    if notes then table.insert(lines, GOLD .. "Recommended: |r" .. table.concat(notes, "; ")) end
     table.insert(lines, GREY .. "Estimate from research stat priority order; % stats and weapon DPS ×" .. (percentScale or 10) .. " (addon assumption)|r")
     return lines
 end
 
 local function OnItem(tooltip, needShow)
-    if not ns.db or not ns.db.global.tooltip.enabled then return end
+    -- The hook stays installed (Blizzard has no unhook) but does nothing while the feature is off.
+    if not ns.db or not ns.Features.On("tooltips") then return end
     if tooltip ~= GameTooltip and tooltip ~= ItemRefTooltip then return end
     local ok, _, link = pcall(tooltip.GetItem, tooltip)
     if not ok or not link then return end

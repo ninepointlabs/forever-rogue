@@ -1,6 +1,6 @@
-# STATUS: Forever Rogue (2026-11-19)
+# STATUS: Forever Rogue (2026-12-10)
 
-**What it is:** the WoW Forever-only, do-everything Rogue companion. It covers every Rogue race and both factions; **Rip** (Human Rogue, Alliance, realm `CAMWOWUS2Realm1PvE`, Normal/PvE, level 4 in Northshire Valley) is the test character and the persona in About and the docs. Its headline feature is a **Pick Pocket log with earnings**. It follows Tazu's Addon's structure, window, data pipeline and tests, and Tristan's Addon's PvP module pattern. Tim approved coding on 2026-11-19.
+**What it is:** the WoW Forever-only Rogue addon, trimmed in v0.2.0 to what a Rogue uses while playing, with one on/off switch per feature. It covers every Rogue race and both factions; **Rip** (Human Rogue, Alliance, realm `CAMWOWUS2Realm1PvE`, Normal/PvE, level 4 in Northshire Valley) is the test character and the persona in About and the docs. Its headline feature is a **Pick Pocket log with earnings**. It follows Tazu's Addon's structure, window, data pipeline and tests, and Tristan's Addon's PvP module pattern. Tim approved coding on 2026-11-19.
 
 **Repo:** https://github.com/ninepointlabs/forever-rogue (public, default branch `main`, topics `wow-addon` + `world-of-warcraft`), local `/home/tim/Projects/forever-rogue`, `origin` set. Created and pushed 2026-11-19 at Tim's request. Commits use `Nine Point Labs <179739321+ninepointlabs@users.noreply.github.com>` (repo-local git config).
 - **Released:** **v0.1.0** on 2026-11-19 at Tim's request: https://github.com/ninepointlabs/forever-rogue/releases/tag/v0.1.0 (annotated tag on `3e29473`, `main`). Before tagging, `omaforge clients` reported Forever 1.60.1.70959 / Interface 16001, matching both TOCs.
@@ -13,6 +13,52 @@
 - `main` and `feature/initial-addon` point at the same commits: Tim asked for a push and an OmaForge-installable addon, not a PR, so `main` was fast-forwarded to the branch (no base-commit-plus-PR as in Tazu's repo).
 - **Not done (not authorized):** no CurseForge/Wago, no Pages setting, no DNS (`docs/CNAME` is the file only), no email or social posts. Nothing was installed into the live WoW folder.
 - **Kept local:** `BRIEF.md` is gitignored because it names Tim's account/WTF path. `research/raw/` (archived pages) is gitignored, as in the sister repos.
+
+## v0.2.0 (2026-12-10): trim and toggles
+
+- **Why:** Tim wanted only features a Rogue uses in play, each with its own switch. Research, addon survey, audit and
+  plan: `research/TRIM-PLAN.md`. The brief asked to stop after the plan; the operator then said to ignore the
+  no-merge/no-release rule and go to completion, so the plan was built, merged and released in one session.
+- **Cut from the addon (website material, in git history at `v0.1.2`):** Rotation, Gear, PvP, Leveling, Talents, Gold,
+  Learn the Rogue and What's new screens, the Doors tab, lesson toasts and first-spell hints, the post-fight summary.
+  Data files gone: `Data/{Learn,PvP,Talents,ItemSources,World,Builds,Changes}.lua`; `Data/Gear.lua` keeps only the stat
+  weights; new `Data/Play.lua` holds only the rotation priorities (HUD hint). `research/data.json`, `content/learn.json`
+  and the talent JSON are unchanged, so the website can use them.
+- **Kept:** Home (rewritten as a "ready" view), Poisons, Pockets & Locks (Log, Best targets, Boxes, Lockpicking),
+  Settings. Rogue HUD (was the rotation helper), Rogue bar, reminders, Pick Pocket log, minimap pins, tooltips, bag
+  glow, trainer note at level up, class quests (now Settings > Reminders, with Mark done).
+- **New:** `Core/Features.lua` (14 switches, Settings > Features with options under each), event gating in
+  `Core/Boot.lua` (an event is registered only while a feature needs it), the Supplies bar (`Modules/Supplies.lua`,
+  `UI/SuppliesBar.lua`), poison warnings on charges as well as time, a low-reagent threshold, quiet reminders when dead or
+  on a taxi, more own buffs on the HUD (Sprint, Poised), sound at 5 combo points (off by default).
+- **Not built:** an energy tick timer (wowfdb and gamer-guides say Forever energy is continuous; some Forever addons still
+  show ticks: test in game).
+- **Saved variables:** schema 2. `DB.Migrate` maps v0.1 toggles to switches, keeps keys, positions, the Pick Pocket log
+  and every total; data of removed screens stays in place (downgrade-safe). `window.tab` of a removed screen becomes Home.
+- **Poller:** now writes `research/changes/Changes.lua` (website source), never into the addon or the AddOns folder.
+- **Size (Core, Data, Modules, UI):** 63 files, 32,244 lines, 1.39 MB -> 44 files, 13,953 lines, 0.60 MB. Data
+  1.01 MB -> 0.29 MB.
+- **Tests:** 46/46 (`lua5.1 tests/run.lua`), including every feature off and on again (events, frames, OnUpdate,
+  reminders), everything off, login with everything off, secure switches flipped in combat, the v0.1 -> v0.2 migration,
+  supplies picks and macros, poison charge/time thresholds, reagent threshold, quiet reminders, HUD line and the combo
+  point sound. `build_data.py --check`, `ivcalc.py` (7 builds, 0 need attention) and the poller tests pass.
+- **Decisions changed (flag for Tim):** Decision 4 (PvP in the addon) and default 8 (Gold screen) are reversed: both cut.
+  Decisions 1, 2, 3 and defaults 3, 4, 6 stand.
+- **Fixed on the way:** Settings > General said "Enhancement on A, Restoration on B" (Shaman text). Gone.
+- **Website not updated:** `docs/index.html` still describes v0.1 screens. Recommended next step.
+
+### Check in game (v0.2.0)
+
+1. Settings > Features: flip each switch off and on out of combat; the HUD, bars, pins and minimap button follow without
+   `/reload`. Flip "Pick Lock button" in combat: it should say "after combat" and apply when combat ends.
+2. Supplies bar: each button uses the stack it shows; the stone button left-click coats the main hand, right-click the
+   off hand. Does a stone and a poison both stay on one weapon?
+3. Poison charges: does `GetWeaponEnchantInfo` show charges on Forever? Does the reminder fire under 15 charges?
+4. HUD in combat: are energy, combo points and Slice and Dice time readable, or "hidden"? Is energy continuous or in
+   2 s ticks?
+5. Reminders stay quiet while dead and on a flight path.
+6. After upgrading from v0.1.2: switches match what you had (HUD, pins, bar cells), the Pick Pocket log and lifetime
+   totals are intact.
 
 ## Decisions
 

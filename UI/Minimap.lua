@@ -11,11 +11,14 @@ local function position()
     btn:SetPoint("CENTER", Minimap, "CENTER", math.cos(angle) * r, math.sin(angle) * r)
 end
 
+-- Built only while the "minimap" feature is on; hidden (no scripts running) when off.
 function UI.MinimapButton()
+    local on = ns.Features.On("minimap")
     if btn then
-        btn:SetShown(not ns.db.global.minimap.hide)
+        btn:SetShown(on)
         return btn
     end
+    if not on then return nil end
     btn = CreateFrame("Button", "ForeverRogueMinimapButton", Minimap)
     btn:SetSize(32, 32)
     btn:SetFrameStrata("MEDIUM")
@@ -56,15 +59,13 @@ function UI.MinimapButton()
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
         GameTooltip:AddLine(ns.TITLE)
         GameTooltip:AddLine((ns.DB.ActiveSpec() or "No spec") .. " · profile " .. ns.DB.ActiveId(), 1, 1, 1)
-        local n = ns.Changes.UnreadCount()
-        if n > 0 then GameTooltip:AddLine(n .. " unread change(s)", 1, 0.4, 0.4) end
         GameTooltip:AddLine("Left-click: open · Right-click: options · Drag: move", 0.6, 0.6, 0.6)
         GameTooltip:Show()
     end)
     btn:SetScript("OnLeave", function() GameTooltip:Hide() end)
     position()
     UI.UpdateMinimap()
-    btn:SetShown(not ns.db.global.minimap.hide)
+    btn:SetShown(true)
     return btn
 end
 
@@ -72,7 +73,7 @@ function UI.UpdateMinimap()
     if not btn then return end
     local s = ns.Specs[ns.DB.ActiveSpec()]
     btn.icon:SetTexture(s and s.icon or ns.NEUTRAL_ICON)
-    btn.badge:SetShown(ns.Changes.UnreadCount() > 0)
+    btn.badge:Hide()
 end
 
 -- Addon compartment (TOC: AddonCompartmentFunc).

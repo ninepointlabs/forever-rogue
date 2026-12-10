@@ -1,6 +1,6 @@
 # content/learn.json
 
-Hand-written teaching and rotation content for **Learn the Rogue** and the **Rotation** tab. `tools/build_data.py` turns it into `Data/Learn.lua`.
+Hand-written teaching and rotation content. Since v0.2.0 only `rotation` ships in the addon (the HUD's next-ability hint): `tools/build_data.py` writes it to `Data/Play.lua`. The rest (Learn the Rogue) is source material for the website.
 
 Rules (the weekly recheck must keep to them):
 

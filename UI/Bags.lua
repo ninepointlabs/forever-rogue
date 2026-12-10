@@ -50,7 +50,7 @@ end
 
 function Bags.UpdateButton(button)
     if not button or rawget(button, "isExtended") then return end
-    local enabled = ns.db and ns.db.global.bags.highlight and ns.DB.ActiveSpec()
+    local enabled = ns.db and ns.Features.On("bagHighlight") and ns.DB.ActiveSpec()
     local link
     if enabled then
         local bag, slot = bagSlot(button)
@@ -120,7 +120,7 @@ end
 -- Scan bags for upgrades; toast once per item link.
 local announced = {}
 function Bags.Scan(silent)
-    if not ns.db or not ns.DB.ActiveSpec() then return {} end
+    if not ns.db or not ns.DB.ActiveSpec() or not ns.Features.On("bagHighlight") then return {} end
     local found = {}
     for _, u in ipairs(Bags.Upgrades()) do
         local link, res = u.link, u.res

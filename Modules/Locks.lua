@@ -155,10 +155,3 @@ function Locks.TrackSkill()
     end
     return lp
 end
-
-function Locks.Register()
-    local f = ns.EventFrame
-    for _, ev in ipairs({ "BANKFRAME_OPENED", "BANKFRAME_CLOSED", "SKILL_LINES_CHANGED" }) do
-        pcall(f.RegisterEvent, f, ev)
-    end
-end

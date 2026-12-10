@@ -4,11 +4,11 @@
 Addons cannot go online from inside WoW. This script runs on your PC (e.g. from
 a user systemd timer), polls the change feeds listed in research/data.json
 (`change_sources`), keeps Rogue-relevant and Forever client/build items, and
-writes them to the addon's Data/Changes.lua. Next /reload or login, the addon
-shows them under "What's changed" with an unread badge.
+writes them to research/changes/Changes.lua (since v0.2.0 the addon no longer
+shows What's new; the list feeds the website). Before v0.2.0 the addon
+showed them under "What's new" with an unread badge.
 
-    python3 tools/rogue-changes-poller/poller.py                      # write <repo>/Data/Changes.lua
-    python3 tools/rogue-changes-poller/poller.py --output "<AddOns>/ForeverRogue/Data/Changes.lua"
+    python3 tools/rogue-changes-poller/poller.py                      # write <repo>/research/changes/Changes.lua
     python3 tools/rogue-changes-poller/poller.py --dry-run -v
 
 Standard library only. No credentials, no logins: only public RSS/Atom/JSON/pages.
@@ -32,7 +32,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 DATA_JSON = REPO / "research" / "data.json"
-DEFAULT_OUTPUT = REPO / "Data" / "Changes.lua"
+DEFAULT_OUTPUT = REPO / "research" / "changes" / "Changes.lua"
 USER_AGENT = "ForeverRogue-ChangePoller/0.1"
 MAX_ITEMS = 200
 TIMEOUT = 20
@@ -337,7 +337,7 @@ def run(args, fetcher=fetch) -> int:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--output", action="append", help="Changes.lua path (repeatable). Default: <repo>/Data/Changes.lua")
+    ap.add_argument("--output", action="append", help="Changes.lua path (repeatable). Default: <repo>/research/changes/Changes.lua")
     ap.add_argument("--data", default=str(DATA_JSON), help="research data.json with change_sources")
     ap.add_argument("--state", help="state file (default $XDG_STATE_HOME/forever-rogue/poller.json)")
     ap.add_argument("--dry-run", action="store_true", help="print the Lua instead of writing; don't save state")

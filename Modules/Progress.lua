@@ -40,7 +40,7 @@ end
 -- Class quests whose ID isn't in the research can still be finished: the addon
 -- notices the turn-in (QUEST_TURNED_IN + the quest's title), finds it among
 -- quests you already completed at login (by title, where the client knows it),
--- or you mark it done on Leveling > Class quests. Stored per character.
+-- or you mark it done on Settings > Reminders. Stored per character.
 local function questLog()
     local c = ns.db and ns.db.char
     if not c then return nil end
@@ -146,38 +146,6 @@ function Progress.NextClassQuest(race, faction, level)
 end
 
 -- Gold goals. Values come from research riding data (training cost text "100g").
-local function goldFromText(text)
-    local g = text and tonumber(tostring(text):match("(%d+)g"))
-    return g
-end
-
-function Progress.GoldGoals()
-    local goals = {}
-    for _, r in ipairs(ns.Data.Riding) do
-        local cost = goldFromText(r.training)
-        if cost and r.level then
-            table.insert(goals, {
-                name = r.skill, level = r.level, gold = cost, speed = r.speed,
-                mount = r.mount_cost, spell_id = r.spell_id, source_url = r.source_url, checked = r.checked,
-            })
-        end
-    end
-    table.sort(goals, function(a, b) return a.level < b.level end)
-    return goals
-end
-
-function Progress.RidingNotes()
-    for _, r in ipairs(ns.Data.Riding) do
-        if r.notes then return r end
-    end
-end
-
-function Progress.MountForRace(race)
-    for _, m in ipairs(ns.Data.Mounts) do
-        if m.race == race then return m end
-    end
-end
-
 function Progress.KnowsSpell(id)
     if not id then return false end
     if IsPlayerSpell then
@@ -191,23 +159,6 @@ function Progress.KnowsSpell(id)
     return false
 end
 
--- Next unmet gold goal (skipping skills already learned).
-function Progress.NextGoldGoal(level)
-    for _, g in ipairs(Progress.GoldGoals()) do
-        if not Progress.KnowsSpell(g.spell_id) then return g end
-    end
-end
-
-function Progress.NextMilestone(level)
-    for _, m in ipairs(ns.Data.Milestones.items) do
-        if m.level > level then return m end
-    end
-end
-
--- Spell known by name: research IDs first (base id, per-rank ids, any id a
--- source showed for it), then the spellbook by name. Several ranked Rogue
--- spells have no confirmed rank-1 id in the research, so the name lookup always
--- runs when no id matched.
 function Progress.Knows(name)
     local id = ns.Rotation and ns.Rotation.SpellId(name)
     if id and Progress.KnowsSpell(id) then return true end
